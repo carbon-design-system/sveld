@@ -8,11 +8,11 @@
   },
   "devDependencies": {
     "bun-plugin-page": "^0.3.1",
-    "carbon-components-svelte": "^0.114.4",
+    "carbon-components-svelte": "0.114.8",
     "carbon-preprocess-svelte": "^0.15.0",
-    "deserved": "^0.6.1",
+    "deserved": "^0.9.0",
     "svelte": "^5.59.1",
-    "svelte-bun": "^0.3.0",
-    "svelte-highlight": "^7.26.0"
+    "svelte-bun": "^0.9.0",
+    "svelte-highlight": "^7.27.1"
   }
 }
