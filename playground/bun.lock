@@ -5,7 +5,7 @@
     "": {
       "devDependencies": {
         "bun-plugin-page": "^0.3.1",
-        "carbon-components-svelte": "0.114.8",
+        "carbon-components-svelte": "^0.114.10",
         "carbon-preprocess-svelte": "^0.15.0",
         "deserved": "^0.9.0",
         "svelte": "^5.59.1",
@@ -39,7 +39,7 @@
 
     "bun-plugin-page": ["bun-plugin-page@0.3.1", "", {}, "sha512-FJUhamQ1a/MR5QLLwVH2Q06op8m2caW6HGKU2q6sGjpdEZRhkVmbGIztyy8zbZs6XrAA1K56Pz5JGt05zJxA3w=="],
 
-    "carbon-components-svelte": ["carbon-components-svelte@0.114.8", "", { "dependencies": { "@ibm/telemetry-js": "^1.10.2" }, "hasInstallScript": true }, "sha512-01EGja9D8oUsEzJnYBVIAWqwvOrxWazZO8dkOcMKjd0nZ+J/a9+DXr9Znc+2M0KrjXZMszSWJyzZy3bL9PNCug=="],
+    "carbon-components-svelte": ["carbon-components-svelte@0.114.10", "", { "dependencies": { "@ibm/telemetry-js": "^1.10.2" }, "hasInstallScript": true }, "sha512-1JJJlayn2Hd97IFt9+xycGM1ZOGMm7oDfIcA+hbap6tcFWgoEYfG8qogJpTfqb5uMlsaLoyzi04OjhkHQUzBYQ=="],
 
     "carbon-preprocess-svelte": ["carbon-preprocess-svelte@0.15.0", "", { "bin": { "carbon-preprocess-svelte": "cli.js" } }, "sha512-sM8YdAspi5j0duCeaxRb8vTBIx2TFaebq5/RR1xxnnjiV4ZuAIp4mrKrktYE8n/bPMk7ciPParuPTE9OgWeiOg=="],
 
