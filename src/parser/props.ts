@@ -210,6 +210,7 @@ function processInitializerWithoutAssertion(ctx: ParserContext, init: unknown, d
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UpdateExpression":
     case "YieldExpression":
       break;
@@ -354,6 +355,7 @@ function inferExpressionType(ctx: ParserContext, node: unknown, depth: number): 
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UpdateExpression":
     case "YieldExpression":
       break;
@@ -464,6 +466,7 @@ export function literalType(node: unknown, mode: LiteralTypeMode): string | unde
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UpdateExpression":
     case "YieldExpression":
     case undefined:
@@ -797,6 +800,7 @@ function inferReturnPrimitive(node: unknown): "string" | "number" | "boolean" | 
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UnaryExpression":
     case "UpdateExpression":
     case "YieldExpression":
@@ -880,6 +884,7 @@ function defaultValueKind(node: Expression | FunctionDeclaration): ComponentProp
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UpdateExpression":
     case "YieldExpression":
       break;
@@ -969,6 +974,7 @@ function jsonSafeValueFromExpression(node: unknown): { ok: true; value: unknown 
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UpdateExpression":
     case "YieldExpression":
     case undefined:
