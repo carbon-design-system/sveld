@@ -7,7 +7,7 @@
         "bun-plugin-page": "^0.3.1",
         "carbon-components-svelte": "^0.114.10",
         "carbon-preprocess-svelte": "^0.15.0",
-        "deserved": "^0.9.0",
+        "deserved": "^0.11.0",
         "svelte": "^5.59.1",
         "svelte-bun": "^0.9.0",
         "svelte-highlight": "^7.27.1",
@@ -45,7 +45,7 @@
 
     "clsx": ["clsx@2.1.1", "", {}, "sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA=="],
 
-    "deserved": ["deserved@0.9.0", "", { "bin": { "deserved": "src/cli.ts" } }, "sha512-v9ui7VyoZABYmx4SuZ4mcz3GaLymrAxNfAm1XzU3MWwDTdlb2VfIZBaDSPu2XJcsUAKSq8QjqbD4QZ3rSOHPvA=="],
+    "deserved": ["deserved@0.11.0", "", { "bin": { "deserved": "src/cli.ts" } }, "sha512-oCE5vypNWEcnRD+WVdl0WoGgcMKhYpo+AOCr2LTvpCeGfCeUlSrWAUQcUVNJCCvQT5cURzPyBlnPf2oPGJXA+w=="],
 
     "devalue": ["devalue@5.9.4", "", {}, "sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg=="],
 
