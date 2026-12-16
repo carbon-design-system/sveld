@@ -57,6 +57,7 @@ export function slotPropValueFromExpression(ctx: ParserContext, expression: Prop
     case "TSNonNullExpression":
     case "TSSatisfiesExpression":
     case "TSTypeAssertion":
+    case "TSTypeCastExpression":
     case "UnaryExpression":
     case "UpdateExpression":
     case "YieldExpression":
