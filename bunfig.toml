@@ -95,3 +95,11 @@ sortOrder = "none"
 [[lint.overrides]]
 files = ["tests/**", "scripts/**", "playground/**"]
 rules = { "@typescript-eslint/consistent-type-assertions" = "off", "@typescript-eslint/no-floating-promises" = "off", "@typescript-eslint/no-misused-promises" = "off", "@typescript-eslint/no-unnecessary-type-assertion" = "off", "@typescript-eslint/no-unsafe-argument" = "off", "@typescript-eslint/no-unsafe-assignment" = "off", "@typescript-eslint/no-unsafe-call" = "off", "@typescript-eslint/no-unsafe-member-access" = "off", "@typescript-eslint/no-unsafe-return" = "off", "@typescript-eslint/require-await" = "off", "@typescript-eslint/unbound-method" = "off" }
+
+# Bun 1.5.0-canary's bun:test types say `expect(p).resolves` and
+# `.rejects` matchers return no promise, so await-thenable flags every
+# `await expect(p).resolves.toBe(x)`, though Bun needs the await to run
+# the matcher. Off in tests until Bun's types say Promise again.
+[[lint.overrides]]
+files = ["tests/**"]
+rules = { "@typescript-eslint/await-thenable" = "off" }
