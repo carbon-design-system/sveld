@@ -6,7 +6,7 @@ If you're not sure what to build or how to approach a change, [file an issue](ht
 
 ## Prerequisites
 
-- [Bun](https://bun.sh/docs/installation). The pinned version lives in [`.bun-version`](.bun-version); CI reads it. `bun fmt` and `bun lint` need a canary build (`bun upgrade --canary`).
+- [Bun](https://bun.sh/docs/installation). The pinned version lives in [`.bun-version`](.bun-version); CI reads it.
 
 Bun is the package manager, test runner, and bundler. There is no separate Node toolchain for development. Run package scripts with `bun <script>` and one-off binaries with `bunx <bin>`.
 
@@ -210,7 +210,7 @@ It imports the parser and writers from `../src` directly, so source edits show u
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every PR across Ubuntu, Windows, and macOS. On a PR, `bivium plan` first picks the tests the change can reach (see [Scripts](#scripts)); a push to `main` runs everything. Ubuntu also runs the repo-wide checks:
 
-- Format and lint: `bun fmt --check`, `bun lint` and `bun run lint:svelte`, on Bun canary
+- Format and lint: `bun fmt --check`, `bun lint` and `bun run lint:svelte`
 - `bivium check`, so the test plan can read every test's inputs
 - `bun run knip` for unused files, exports, and dependencies
 - `bun run typecheck` and `bun run test:fixtures-types`
