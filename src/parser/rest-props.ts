@@ -1,6 +1,6 @@
 import type { AST, Expression } from "svelte-ast";
 import {
-  isCallExpressionNamed,
+  getRuneName,
   isComponentLikeType,
   isElementLikeType,
   isIdentifier,
@@ -51,9 +51,11 @@ export function maybeSetRestProps(ctx: ParserContext, parent: unknown, spread: A
   ctx.restPropsSource = sourceRangeFromNode(ctx, spread);
 }
 
+const DERIVED_RUNES: ReadonlySet<string | undefined> = new Set(["$derived", "$derived.deep"]);
+
 function restPropsSpreadIn(ctx: ParserContext, init: Expression | null | undefined): string | undefined {
   let value = unwrapTypeCastExpression(init);
-  if (isCallExpressionNamed(value, "$derived")) {
+  if (value?.type === "CallExpression" && DERIVED_RUNES.has(getRuneName(value.callee))) {
     const [argument] = value.arguments;
     // A spread argument (`$derived(...args)`) can't be an object literal.
     value = argument?.type === "SpreadElement" ? undefined : unwrapTypeCastExpression(argument);

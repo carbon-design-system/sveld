@@ -7,7 +7,7 @@ import type {
   Literal,
   MemberExpression,
 } from "svelte-ast";
-import { getPropertyName, isIdentifier, isObject } from "../ast-guards";
+import { getPropertyName, getRuneName, isIdentifier, isObject } from "../ast-guards";
 import type {
   ComponentProp,
   ComponentPropDefaultValue,
@@ -227,6 +227,14 @@ function withPendingConstDefault(
   return { ...initResult, pendingConstDefault: { importSource, importedName, ...(members ? { members } : {}) } };
 }
 
+const VALUE_RUNES: ReadonlySet<string | undefined> = new Set([
+  "$state",
+  "$state.raw",
+  "$state.deep",
+  "$derived",
+  "$derived.deep",
+]);
+
 function processCallInitializer(
   ctx: ParserContext,
   call: CallExpression,
@@ -239,7 +247,7 @@ function processCallInitializer(
 
   // `$derived`/`$state` wrap a value. Unwrap like `$bindable`, keep the rune
   // call text as `@default`.
-  if ((calleeName === "$derived" || calleeName === "$state") && call.arguments.length === 1 && depth < 5) {
+  if (VALUE_RUNES.has(getRuneName(callee)) && call.arguments.length === 1 && depth < 5) {
     return { ...processInitializer(ctx, call.arguments[0], depth + 1), value, defaultValue };
   }
 
@@ -499,14 +507,10 @@ export function inferVariableInitializerType(ctx: ParserContext, name: string, e
     const storeType = svelteStoreType(ctx, init);
     if (storeType) return storeType;
 
-    const callee = sourceForExpression(ctx, init.callee);
-    if (callee === "$state" || callee === "$state.raw" || callee === "$derived") {
-      const typeArgument = init.typeArguments?.params[0];
-      if (typeArgument) {
-        trackAdditionalTypeDependencyNode(ctx, typeArgument);
-        return sourceForExpression(ctx, typeArgument);
-      }
-      if (callee === "$state.raw") return processInitializer(ctx, init.arguments[0], 1).type;
+    const typeArgument = init.typeArguments?.params[0];
+    if (typeArgument && VALUE_RUNES.has(getRuneName(init.callee))) {
+      trackAdditionalTypeDependencyNode(ctx, typeArgument);
+      return sourceForExpression(ctx, typeArgument);
     }
   }
 
@@ -582,15 +586,7 @@ function unwrapStateInitializer(init: Expression): Expression {
   if (init.type !== "CallExpression" || init.arguments.length !== 1) return init;
   const [argument] = init.arguments;
   if (argument.type === "SpreadElement") return init;
-  const { callee } = init;
-  const isRune =
-    (callee.type === "Identifier" && (callee.name === "$state" || callee.name === "$derived")) ||
-    (callee.type === "MemberExpression" &&
-      isIdentifier(callee.object) &&
-      callee.object.name === "$state" &&
-      isIdentifier(callee.property) &&
-      callee.property.name === "raw");
-  return isRune ? argument : init;
+  return VALUE_RUNES.has(getRuneName(init.callee)) ? argument : init;
 }
 
 function resolveLocalVarInitializer(ctx: ParserContext, name: string, constOnly = false): Expression | undefined {
