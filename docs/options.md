@@ -149,7 +149,7 @@ sveld({
 
 ## Parse cache
 
-sveld caches each component's parse on disk and reuses it while the source is unchanged. Entries are keyed on a hash of the source, not file times, so a cache restored in CI stays valid. Generated `.d.ts` text is cached too, keyed on the source and every `typesOptions` value that affects output.
+sveld caches each component's parse on disk and reuses it while the source is unchanged. Entries are keyed on a hash of the source, not file times, so a cache restored in CI stays valid. Generated `.d.ts` text is cached too, keyed on the source and every `typesOptions` value that affects output, and so are the exports read from each barrel file.
 
 The default location is `node_modules/.cache/sveld/parse-cache.json` in the project root (the nearest directory above the entry with a `package.json`). Pass a path to move it (relative paths resolve against the project root), or `false` to turn it off:
 

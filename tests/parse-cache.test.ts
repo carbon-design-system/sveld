@@ -78,6 +78,21 @@ describe("parse cache", () => {
     );
   });
 
+  test("a barrel's cached statements are used until its source changes", async () => {
+    const entry = join(dir, "index.js");
+    writeFileSync(entry, 'export { default as Button } from "./Button.svelte";\n');
+    await generateBundle(entry, false, { cache: cacheFile });
+
+    // Renamed only in the cache, so a run that reads the cache shows it.
+    writeFileSync(cacheFile, readFileSync(cacheFile, "utf-8").replace('"exported":"Button"', '"exported":"Cached"'));
+    const warm = await generateBundle(entry, false, { cache: cacheFile });
+    expect(Object.keys(warm.exports)).toEqual(["Cached"]);
+
+    writeFileSync(entry, 'export { default as Edited } from "./Button.svelte";\n');
+    const edited = await generateBundle(entry, false, { cache: cacheFile });
+    expect(Object.keys(edited.exports)).toEqual(["Edited"]);
+  });
+
   test("editing one component only re-parses that component on the next run", async () => {
     await generateBundle(dir, true, { cache: cacheFile });
     parseSpy.mockClear();

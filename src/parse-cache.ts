@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { version as sveldVersion } from "../package.json";
 import { isObject } from "./ast-guards";
+import type { BarrelStatement } from "./barrel-statements";
 import { findUp } from "./fs-listing";
 import type {
   ComponentParseResult,
@@ -15,7 +16,7 @@ import { VERSION as svelteVersion } from "./svelte-version";
 
 // Bump whenever the on-disk cache shape changes in a way old caches
 // can't read.
-const CACHE_FORMAT_VERSION = 11;
+const CACHE_FORMAT_VERSION = 12;
 
 // invariant: relative to the project root.
 export const DEFAULT_CACHE_FILE = join("node_modules", ".cache", "sveld", "parse-cache.json");
@@ -40,6 +41,13 @@ interface ParseCacheFile {
   formatVersion: number;
   toolchainVersion: string;
   entries: Record<string, ParseCacheEntry>;
+  barrels: Record<string, CachedBarrel>;
+}
+
+interface CachedBarrel {
+  /** sha256 of the source. */
+  hash: string;
+  statements: BarrelStatement[];
 }
 
 // Replaced at build time (`scripts/build.ts`) with a fingerprint of
@@ -74,7 +82,7 @@ export function hashSource(source: string): string {
 }
 
 function emptyCacheFile(): ParseCacheFile {
-  return { formatVersion: CACHE_FORMAT_VERSION, toolchainVersion: currentToolchainVersion(), entries: {} };
+  return { formatVersion: CACHE_FORMAT_VERSION, toolchainVersion: currentToolchainVersion(), entries: {}, barrels: {} };
 }
 
 // Entries are trusted once the versions match, since this sveld
@@ -84,7 +92,8 @@ function isCurrentCacheFile(value: unknown): value is ParseCacheFile {
     isObject(value) &&
     value.formatVersion === CACHE_FORMAT_VERSION &&
     value.toolchainVersion === currentToolchainVersion() &&
-    isObject(value.entries)
+    isObject(value.entries) &&
+    isObject(value.barrels)
   );
 }
 
@@ -102,10 +111,11 @@ export class ParseCache {
   private readonly cacheFilePath: string;
   private readonly file: ParseCacheFile;
   private readonly next = new Map<string, ParseCacheEntry>();
+  private readonly nextBarrels = new Map<string, CachedBarrel>();
   /**
    * An entry was added or its generated text changed. Dropped entries show
-   * up as `next.size < savedEntryCount` instead: without a `set()`, every
-   * entry in `next` came from the file.
+   * up as `entryCount < savedEntryCount` instead: without a `set()`, every
+   * entry in `next` came from the file. Barrels work the same way.
    */
   private dirty = false;
   private savedEntryCount: number;
@@ -113,7 +123,23 @@ export class ParseCache {
   constructor(cacheFilePath: string) {
     this.cacheFilePath = cacheFilePath;
     this.file = readCacheFile(cacheFilePath);
-    this.savedEntryCount = Object.keys(this.file.entries).length;
+    this.savedEntryCount = Object.keys(this.file.entries).length + Object.keys(this.file.barrels).length;
+  }
+
+  private get entryCount(): number {
+    return this.next.size + this.nextBarrels.size;
+  }
+
+  /** Reads through `parse` when `source` isn't the one cached for the file. */
+  barrelStatements(filePath: string, source: string, parse: (source: string) => BarrelStatement[]): BarrelStatement[] {
+    const hash = hashSource(source);
+    let barrel = this.nextBarrels.get(filePath) ?? this.file.barrels[filePath];
+    if (barrel?.hash !== hash) {
+      barrel = { hash, statements: parse(source) };
+      this.dirty = true;
+    }
+    this.nextBarrels.set(filePath, barrel);
+    return barrel.statements;
   }
 
   has(resolvedPath: string, hash: string): boolean {
@@ -193,12 +219,16 @@ export class ParseCache {
    * failing generation. Skipped when nothing changed since the last save.
    */
   save(): void {
-    if (!this.dirty && this.next.size === this.savedEntryCount) return;
+    if (!this.dirty && this.entryCount === this.savedEntryCount) return;
     this.dirty = false;
-    this.savedEntryCount = this.next.size;
+    this.savedEntryCount = this.entryCount;
 
     mkdirSync(dirname(this.cacheFilePath), { recursive: true });
-    const file: ParseCacheFile = { ...emptyCacheFile(), entries: Object.fromEntries(this.next) };
+    const file: ParseCacheFile = {
+      ...emptyCacheFile(),
+      entries: Object.fromEntries(this.next),
+      barrels: Object.fromEntries(this.nextBarrels),
+    };
     const contents = JSON.stringify(file);
     const tmpPath = `${this.cacheFilePath}.${process.pid}.tmp`;
     try {

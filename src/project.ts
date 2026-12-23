@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { NormalizedPath } from "./brands";
 import type {
   ComponentDocApi,
@@ -127,17 +127,18 @@ export class Project {
 
   /** Collects and parses every component from scratch. */
   async build(): Promise<GenerateBundleResult> {
-    this.graph = new ModuleGraph();
+    const isFile = isRegularFile(this.input);
+    this.cache =
+      this.options.cache === false
+        ? undefined
+        : new ParseCache(resolveCacheFilePath(isFile ? dirname(this.input) : this.input, this.options.cache ?? true));
+    this.graph = new ModuleGraph(this.cache);
     this.collected = collectComponents(this.input, this.glob, this.documentExports, this.graph);
     this.globMergeState = createGlobMergeState(
       this.collected.allComponentEntries,
       this.collected.resolveComponentFilePath,
     );
-    this.entryFile = isRegularFile(this.input) ? resolve(this.input) : null;
-    this.cache =
-      this.options.cache === false
-        ? undefined
-        : new ParseCache(resolveCacheFilePath(this.collected.rootDir, this.options.cache ?? true));
+    this.entryFile = isFile ? resolve(this.input) : null;
     await this.readEntryExports();
 
     this.records.clear();

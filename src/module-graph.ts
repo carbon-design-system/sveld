@@ -1,8 +1,10 @@
 import type { Dirent, Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { type Program, parseModule as parseJavaScript } from "svelte-ast";
+import type { Program } from "svelte-ast";
+import { type BarrelStatement, parseBarrelStatements } from "./barrel-statements";
 import { DirectoryListings } from "./fs-listing";
 import { warn } from "./logger";
+import type { ParseCache } from "./parse-cache";
 import { formatParseError } from "./parse-error";
 import { getParserStack } from "./parser-stack";
 import { MODULE_EXTENSIONS } from "./path";
@@ -57,11 +59,13 @@ export class ModuleGraph {
   private readonly listings = new DirectoryListings();
   /** From the TypeScript-aware parser. */
   private readonly modules = new Map<string, ParsedModule>();
-  /**
-   * The last plain-JavaScript AST per file, reused while its source
-   * is unchanged.
-   */
-  private readonly programs = new Map<string, { source: string; ast: Program }>();
+  /** The last read per file, reused while its source is unchanged. */
+  private readonly barrels = new Map<string, { source: string; statements: BarrelStatement[] }>();
+  private readonly cache: ParseCache | undefined;
+
+  constructor(cache?: ParseCache) {
+    this.cache = cache;
+  }
 
   listDirectory(dir: string): Dirent[] | null {
     return this.listings.entries(dir);
@@ -117,21 +121,14 @@ export class ModuleGraph {
     return parsed;
   }
 
-  /**
-   * Plain JavaScript, as a component barrel is read (TypeScript
-   * syntax throws).
-   */
-  parseJavaScript(filePath: string, source: string): Program {
-    const cached = this.programs.get(filePath);
-    if (cached?.source === source) return cached.ast;
-    let ast: Program;
-    try {
-      ast = parseJavaScript(source);
-    } catch (error) {
-      throw new Error(formatParseError(error), { cause: error });
-    }
-    this.programs.set(filePath, { source, ast });
-    return ast;
+  /** Throws on TypeScript syntax. */
+  barrelStatements(filePath: string, source: string): BarrelStatement[] {
+    const known = this.barrels.get(filePath);
+    if (known?.source === source) return known.statements;
+    const statements =
+      this.cache?.barrelStatements(filePath, source, parseBarrelStatements) ?? parseBarrelStatements(source);
+    this.barrels.set(filePath, { source, statements });
+    return statements;
   }
 
   /**
@@ -142,7 +139,7 @@ export class ModuleGraph {
     this.listings.clear();
     for (const filePath of filePaths) {
       this.modules.delete(filePath);
-      this.programs.delete(filePath);
+      this.barrels.delete(filePath);
     }
   }
 

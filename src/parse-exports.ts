@@ -1,5 +1,4 @@
 import { dirname, join, relative, resolve } from "node:path";
-import type { Identifier, StringLiteral } from "svelte-ast";
 import { asRelativeSourcePath, type RelativeSourcePath } from "./brands";
 import { warnAlways } from "./logger";
 import { ModuleGraph } from "./module-graph";
@@ -27,10 +26,6 @@ export type ParsedExports = Record<
     star?: true;
   }
 >;
-
-function moduleExportName(node: Identifier | StringLiteral): string {
-  return node.type === "Identifier" ? node.name : node.value;
-}
 
 // `null` when the re-export resolves to no file, so callers warn. Empty,
 // so callers record the literal specifier, on an import cycle or when the
@@ -79,23 +74,19 @@ function readExports(
   resolving: Set<string>,
   fromFile: string,
 ): ParsedExports {
-  const ast = graph.parseJavaScript(fromFile, source);
-
   const exports_by_identifier: ParsedExports = {};
 
-  for (const node of ast.body) {
-    if (node.type === "ExportDefaultDeclaration") {
-      // `export default Button`; an anonymous default isn't a component.
-      if (node.declaration.type !== "Identifier") continue;
-      const id = node.declaration.name;
+  for (const statement of graph.barrelStatements(fromFile, source)) {
+    if (statement.kind === "default") {
+      const { id } = statement;
 
       if (id in exports_by_identifier) {
         exports_by_identifier[id].default = true;
       } else {
         exports_by_identifier[id] = { source: asRelativeSourcePath(""), default: true };
       }
-    } else if (node.type === "ExportAllDeclaration") {
-      const specifier = node.source.value;
+    } else if (statement.kind === "star") {
+      const specifier = statement.source;
 
       const file_path = graph.resolve(specifier, dir);
 
@@ -136,8 +127,8 @@ function readExports(
         );
         exports_by_identifier[key] = { ...value, source };
       }
-    } else if (node.type === "ExportNamedDeclaration") {
-      const sourceValue = node.source?.value;
+    } else if (statement.kind === "named") {
+      const sourceValue = statement.source;
       const isSvelteSource = sourceValue !== undefined && SVELTE_EXT_REGEX.test(sourceValue);
 
       if (isSvelteSource) {
@@ -157,9 +148,7 @@ function readExports(
         continue;
       }
 
-      for (const specifier of node.specifiers) {
-        const exported_name = moduleExportName(specifier.exported);
-        const local_name = moduleExportName(specifier.local);
+      for (const { exported: exported_name, local: local_name } of statement.specifiers) {
         const id = exported_name || local_name;
         const chained = chain?.exports[local_name];
         const source: RelativeSourcePath = chained
@@ -182,14 +171,10 @@ function readExports(
           };
         }
       }
-    } else if (node.type === "ImportDeclaration") {
-      // Only the first specifier is read, since `import "./styles.css"`
-      // binds nothing.
-      const first = node.specifiers[0];
-      if (!first) continue;
-      const id = first.local.name;
-      const source = asRelativeSourcePath(graph.aliases.relative(node.source.value, dir));
-      const imported = first.type === "ImportSpecifier" ? moduleExportName(first.imported) : id;
+    } else {
+      const id = statement.local;
+      const source = asRelativeSourcePath(graph.aliases.relative(statement.source, dir));
+      const imported = statement.imported ?? id;
 
       if (id in exports_by_identifier) {
         if (!exports_by_identifier[id].source) exports_by_identifier[id].source = source;
