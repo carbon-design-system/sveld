@@ -8,12 +8,12 @@
         "@types/bun": "^1.5.0",
         "@typescript/typescript6": "^6.0.2",
         "ajv": "^8.20.0",
-        "bivium": "^0.16.0",
+        "bivium": "^0.17.0",
         "knip": "^6.57.0",
         "ostia": "^0.8.1",
         "svelte": "^5.63.0",
         "svelte-ast": "^0.19.0",
-        "svelte-lint": "^0.9.0",
+        "svelte-lint": "^0.10.0",
         "typescript": "^7.1.2",
       },
     },
@@ -181,7 +181,7 @@
 
     "axobject-query": ["axobject-query@4.1.0", "", {}, "sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ=="],
 
-    "bivium": ["bivium@0.16.0", "", { "bin": { "bivium": "cli.js" } }, "sha512-vB2ULSdaAQIqcq00ir2ZofvFvHpI0tT4us4B6X4wS5x51k3GhSJc0vK18A6nA9D7iNvpbGDfgJGBHO2i3+5cFA=="],
+    "bivium": ["bivium@0.17.0", "", { "bin": { "bivium": "cli.js" } }, "sha512-Hbn9dNbRBh1eZu1fqLN+rjxwH9RIIFUZNoSz0sHQ5TsKJr6dPOuANdTxf7JbSuNO6EXd0i7n0z7XWHchY3cVEg=="],
 
     "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
@@ -239,7 +239,7 @@
 
     "svelte-ast": ["svelte-ast@0.19.0", "", {}, "sha512-AW0Vh3LlAUXkO401PeullFMwYfp8ymWJQINVR8Homl6v8u13EpRfZsqWqEXRveUJUIt4pRDBr1O8pzZE28MV+Q=="],
 
-    "svelte-lint": ["svelte-lint@0.9.0", "", { "bin": { "svelte-lint": "cli.js" } }, "sha512-Q285+YPM5QOU+UwDPIWbpIq0tsUHac+AbIqs4YJhtZG00kiq2XrSLDP218anss83W45GaIkyB7pICR6b3PbIZA=="],
+    "svelte-lint": ["svelte-lint@0.10.0", "", { "bin": { "svelte-lint": "cli.js" } }, "sha512-NZu/bycoPgKwNfBt3VET/10cewpd1UTphHbE+qmwqg3x9IlvkM+dO9TZ1/Lh5VWjNevI+vfVmUdxoNjK7egGbQ=="],
 
     "tinyexec": ["tinyexec@1.6.0", "", {}, "sha512-0NVlXz0MHQ2c6UkCEgasj3w0M8hMj3KBF1Gy35yH0yJtOowfcoRj3pei9jZYJz5a4Z4MMLL/S7/5d2Tg0fX4Cw=="],
 
