@@ -5,11 +5,11 @@
     "": {
       "devDependencies": {
         "bun-plugin-page": "^0.3.1",
-        "carbon-components-svelte": "^0.114.10",
-        "carbon-preprocess-svelte": "^0.15.0",
-        "deserved": "^0.11.0",
+        "carbon-components-svelte": "^0.114.14",
+        "carbon-preprocess-svelte": "^0.15.1",
+        "deserved": "^0.12.0",
         "svelte": "^5.59.1",
-        "svelte-bun": "^0.9.0",
+        "svelte-bun": "^0.14.0",
         "svelte-highlight": "^7.27.1",
       },
     },
@@ -39,13 +39,13 @@
 
     "bun-plugin-page": ["bun-plugin-page@0.3.1", "", {}, "sha512-FJUhamQ1a/MR5QLLwVH2Q06op8m2caW6HGKU2q6sGjpdEZRhkVmbGIztyy8zbZs6XrAA1K56Pz5JGt05zJxA3w=="],
 
-    "carbon-components-svelte": ["carbon-components-svelte@0.114.10", "", { "dependencies": { "@ibm/telemetry-js": "^1.10.2" }, "hasInstallScript": true }, "sha512-1JJJlayn2Hd97IFt9+xycGM1ZOGMm7oDfIcA+hbap6tcFWgoEYfG8qogJpTfqb5uMlsaLoyzi04OjhkHQUzBYQ=="],
+    "carbon-components-svelte": ["carbon-components-svelte@0.114.14", "", { "dependencies": { "@ibm/telemetry-js": "^1.10.2" }, "hasInstallScript": true }, "sha512-AOgthQdvJ2aKZMDiWkuX9xZZH/9gnPXzLCUEtyR/hDR2o2g5SvuHeB4QoCU5Sa6i6zojOd5gJK9caW65eIlzOw=="],
 
-    "carbon-preprocess-svelte": ["carbon-preprocess-svelte@0.15.0", "", { "bin": { "carbon-preprocess-svelte": "cli.js" } }, "sha512-sM8YdAspi5j0duCeaxRb8vTBIx2TFaebq5/RR1xxnnjiV4ZuAIp4mrKrktYE8n/bPMk7ciPParuPTE9OgWeiOg=="],
+    "carbon-preprocess-svelte": ["carbon-preprocess-svelte@0.15.1", "", { "bin": { "carbon-preprocess-svelte": "cli.js" } }, "sha512-VKKfZmL707Oo1PjWrFC+5GCycNJ37uLvhS1VmVIQ99FvrfsDxOgM9HKefQwJVPZOjInctwtlEcAqG6ovqzwKEQ=="],
 
     "clsx": ["clsx@2.1.1", "", {}, "sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA=="],
 
-    "deserved": ["deserved@0.11.0", "", { "bin": { "deserved": "src/cli.ts" } }, "sha512-oCE5vypNWEcnRD+WVdl0WoGgcMKhYpo+AOCr2LTvpCeGfCeUlSrWAUQcUVNJCCvQT5cURzPyBlnPf2oPGJXA+w=="],
+    "deserved": ["deserved@0.12.0", "", { "bin": { "deserved": "src/cli.ts" } }, "sha512-L79yvXP1RKmr6Rv4uVIQjU6tsS0E9KpUEtT7Rsfscx6idVY03AyrqrVx0u1uTMp0QV1ajUo/Gu+7zxobVButjQ=="],
 
     "devalue": ["devalue@5.9.4", "", {}, "sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg=="],
 
@@ -61,7 +61,7 @@
 
     "svelte": ["svelte@5.59.1", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "@jridgewell/sourcemap-codec": "^1.6.0", "@sveltejs/acorn-typescript": "^1.0.13", "@types/estree": "^1.0.9", "acorn": "^8.18.0", "aria-query": "5.3.1", "axobject-query": "^4.1.0", "clsx": "^2.1.1", "devalue": "^5.9.2", "esm-env": "^1.2.1", "esrap": "^2.4.2", "is-reference": "^3.0.3", "locate-character": "^3.0.0", "magic-string": "^0.30.11", "zimmerframe": "^1.1.2" } }, "sha512-ADG20W/jYSQut/79AavRRfbXQYebFKMVWT/xAbjVVZfZA4XzIoFfcpanEfYTyN+uWQUaPP+nstFx4qVKwEVnQQ=="],
 
-    "svelte-bun": ["svelte-bun@0.9.0", "", { "peerDependencies": { "svelte": "^3.0.0 || ^4.0.0 || ^5.0.0" } }, "sha512-OBbq8wj+ugaqWFkZykdZLu6jIpjAdZ+VtH9hGuq91zimMHFtt9YOPDJ9Fyc+CzemF7A+AvAfdRq23GflTCS9hg=="],
+    "svelte-bun": ["svelte-bun@0.14.0", "", { "peerDependencies": { "svelte": "^3.0.0 || ^4.0.0 || ^5.0.0" } }, "sha512-/lZnG2drYV8iPsUsn0/CuYBL86ZSCIvfAIQEJKnnd3IZsM3jZPtOwV+jmqbZFfrYrykeqEmF5RZLPe92XMfO7A=="],
 
     "svelte-highlight": ["svelte-highlight@7.27.1", "", {}, "sha512-FTAhl3pZxSqjbjjoQDj3E6ewKRiOxqoDwC6lOtffWCutef5pq2PqUNCKMJQI0+IztM+J90l8O1//R6SYs7gAiw=="],
 
