@@ -79,7 +79,7 @@ rules = { "@typescript-eslint/no-explicit-any" = "off", "no-restricted-syntax" =
 [svelte-lint]
 # The playground is prerendered, where `window` and `document` don't exist.
 rules = { "svelte/compiler" = "error", "svelte/no-top-level-browser-globals" = "error" }
-ignorePatterns = ["tests/fixtures/**", "tests/e2e/**"]
+ignorePatterns = ["tests/fixtures/**", "tests/fixtures-entry-exports/**", "tests/e2e/**"]
 
 [fmt]
 printWidth = 120
