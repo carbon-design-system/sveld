@@ -1,7 +1,6 @@
 <script lang="ts">
   import { CopyButton } from "carbon-components-svelte";
-  import Highlight from "svelte-highlight";
-  import type { LanguageType } from "svelte-highlight";
+  import Highlight, { type LanguageType } from "svelte-highlight";
 
   type Props = { code?: string; language: LanguageType; noWrap?: boolean };
 
