@@ -4,6 +4,16 @@
 
 **Consumers don't get the generated types.** Check that the types folder is in both `exports` and `files` in `package.json`. See [Publishing to npm](output.md#publishing-to-npm).
 
+**Consumers on TypeScript 7.1 lose prop types, with no error.** This happens when your `.d.ts` files sit beside their components and the consumer's `tsconfig.json` lists a content mapper such as `@sveltejs/ts-content-mapper` without an `include`. TypeScript then reads `Button.svelte` instead of `Button.svelte.d.ts` ([by design](https://github.com/sveltejs/language-tools/issues/3324)). Regenerate the types with the latest sveld, which writes import paths that reach the `.d.ts`, or write them to a separate folder, as sveld does by default. For a published version you can't change, the consumer can limit the mapper to their own source:
+
+```json
+{
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }]
+}
+```
+
+**Do I still need sveld with a content mapper?** For a JavaScript library, yes. A mapper type-checks `.svelte` source inside a TypeScript program. sveld writes `.d.ts` files that work without a mapper, types dispatched events and `$$restProps` from your JSDoc and markup, and generates the JSON and Markdown docs. A library written in `lang="ts"` can use `svelte-package` instead.
+
 **`sveld: cannot resolve "..." from ...`.** An `export *` or named re-export points at a module or path alias that doesn't resolve to a file. Fix the specifier, or the `paths` entry it should match. This exits `2`.
 
 **A path alias (`$lib`, `@components`, ...) isn't picked up.** sveld reads aliases only from `compilerOptions.paths` in the nearest `tsconfig.json` or `jsconfig.json`, walking up from the importing file. It doesn't read `vite.config.*` or `svelte.config.*`, so add the same aliases to `paths`. When a pattern has several targets, sveld uses the first that exists on disk (or the first, if none do). Among matching patterns, the longest prefix before the `*` wins, as in `tsc`.
