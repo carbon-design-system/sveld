@@ -1,5 +1,3 @@
-import { lstatSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { NormalizedPath } from "./brands";
 import type {
@@ -22,12 +20,14 @@ import {
 import { resolveCrossFileCandidates } from "./cross-file";
 import { appendDiagnostics, applyDiagnosticIgnores, dedupeDiagnostics, type SveldDiagnostic } from "./diagnostics";
 import { checkComponentExamples } from "./example-check";
+import { warnAlways } from "./logger";
 import type { ComponentParseResult, ParsedComponent, PendingCrossFileCandidates } from "./model";
 import { ModuleGraph } from "./module-graph";
 import { hashSource, ParseCache, resolveCacheFilePath } from "./parse-cache";
 import { type EntryExports, parseEntryExports } from "./parse-entry-exports";
 import { getParserStack, loadParserStack } from "./parser-stack";
 import { hasSvelteExtension, normalizeSeparators, SVELTE_EXT_REGEX } from "./path";
+import { isRegularFile, readTextAsync } from "./tracked-fs";
 
 /** One component file's output, shared by every entry that points at it. */
 interface ComponentRecord {
@@ -65,9 +65,9 @@ async function readFileMap(filePaths: Iterable<string>): Promise<Map<string, str
   const entries = await Promise.all(
     Array.from(filePaths, async (filePath): Promise<[string, string | null]> => {
       try {
-        return [filePath, await readFile(filePath, "utf-8")];
+        return [filePath, await readTextAsync(filePath)];
       } catch (error) {
-        console.warn(`Warning: Failed to read file ${filePath}:`, error);
+        warnAlways(`Warning: Failed to read file ${filePath}: ${String(error)}`);
         return [filePath, null];
       }
     }),
@@ -133,7 +133,7 @@ export class Project {
       this.collected.allComponentEntries,
       this.collected.resolveComponentFilePath,
     );
-    this.entryFile = lstatSync(this.input).isFile() ? resolve(this.input) : null;
+    this.entryFile = isRegularFile(this.input) ? resolve(this.input) : null;
     this.cache =
       this.options.cache === false
         ? undefined

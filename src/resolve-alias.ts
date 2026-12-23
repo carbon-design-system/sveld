@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { asRelativeSourcePath } from "./brands";
 import { findUp } from "./fs-listing";
 import { escapeRegExp } from "./parser/utils";
 import { MODULE_EXTENSIONS, normalizeSeparators } from "./path";
+import { pathExists, readText } from "./tracked-fs";
 import { type ParsedTsConfig, parseTsConfig } from "./validate";
 
 const CONFIG_FILE_NAMES = ["tsconfig.json", "jsconfig.json"];
@@ -32,8 +32,8 @@ export class UnresolvedModuleError extends Error {
 }
 
 function pathAliasTargetExists(fullPath: string): boolean {
-  if (existsSync(fullPath)) return true;
-  return ALIAS_CANDIDATE_EXTENSIONS.some((ext) => existsSync(fullPath + ext));
+  if (pathExists(fullPath)) return true;
+  return ALIAS_CANDIDATE_EXTENSIONS.some((ext) => pathExists(fullPath + ext));
 }
 
 function patternPrefixLength(pattern: string): number {
@@ -47,7 +47,7 @@ function parseConfig(configPath: string, configCache: Map<string, ParsedTsConfig
   }
 
   try {
-    const content = readFileSync(configPath, "utf-8");
+    const content = readText(configPath);
     // Parse raw JSON first, since naive comment stripping treats `/*` inside
     // strings (e.g. tsconfig `"$lib/*"`) as a block comment and corrupts
     // the file.
@@ -64,7 +64,7 @@ function parseConfig(configPath: string, configCache: Map<string, ParsedTsConfig
       const baseConfigPath = isAbsolute(config.extends) ? config.extends : resolve(dirname(configPath), config.extends);
       const fullBaseConfigPath = baseConfigPath.endsWith(".json") ? baseConfigPath : `${baseConfigPath}.json`;
 
-      if (existsSync(fullBaseConfigPath)) {
+      if (pathExists(fullBaseConfigPath)) {
         const baseConfig = parseConfig(fullBaseConfigPath, configCache);
         if (baseConfig) {
           config.compilerOptions = {

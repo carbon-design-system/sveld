@@ -1,11 +1,12 @@
-import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { asRelativeSourcePath } from "./brands";
 import type { ResolveComponentFilePath } from "./bundle";
+import { warnAlways } from "./logger";
 import type { ModuleGraph } from "./module-graph";
 import { type ParsedExports, parseExports } from "./parse-exports";
 import { compareText } from "./parser/utils";
 import { hasSvelteExtension, normalizeSeparators } from "./path";
+import { isRegularFile, readText, realPath, statTracked } from "./tracked-fs";
 
 const HYPHEN_REGEX = /-/g;
 const INVALID_MODULE_NAME_CHAR_REGEX = /[^A-Za-z0-9_$]/g;
@@ -20,7 +21,7 @@ function sanitizeModuleName(rawModuleName: string, warned?: Set<string>): string
   const sanitized = LEADING_DIGIT_REGEX.test(stripped) ? `_${stripped}` : stripped;
   if (sanitized !== rawModuleName && !warned?.has(rawModuleName)) {
     warned?.add(rawModuleName);
-    console.warn(`Warning: "${rawModuleName}" is not a valid identifier; using "${sanitized}" instead.`);
+    warnAlways(`Warning: "${rawModuleName}" is not a valid identifier; using "${sanitized}" instead.`);
   }
   return sanitized;
 }
@@ -61,7 +62,7 @@ function findSvelteFiles(
 ): string[] {
   let real: string;
   try {
-    real = knownRealDir ?? realpathSync(dir);
+    real = knownRealDir ?? realPath(dir);
   } catch {
     return results;
   }
@@ -74,11 +75,11 @@ function findSvelteFiles(
     if (entry.name.startsWith(".")) continue;
     const entryPath = join(dir, entry.name);
     const isSymbolicLink = entry.isSymbolicLink();
-    const stat = isSymbolicLink ? statSync(entryPath, { throwIfNoEntry: false }) : entry;
+    const stat = isSymbolicLink ? statTracked(entryPath) : entry;
     if (!stat) continue; // Broken symlink.
 
     if (stat.isDirectory()) {
-      // A non-symlink child's real path is `real/name`, saving a `realpathSync`.
+      // A non-symlink child's real path is `real/name`, saving a `realPath`.
       findSvelteFiles(graph, entryPath, results, visited, isSymbolicLink ? undefined : join(real, entry.name));
     } else if (stat.isFile() && entry.name.endsWith(".svelte")) {
       results.push(entryPath);
@@ -167,7 +168,7 @@ export function mergeGlobbedComponents(
       state.seenModuleNamePaths.set(moduleName, resolvedPath);
     } else if (priorPath !== resolvedPath && !state.warnedModuleNames.has(moduleName)) {
       state.warnedModuleNames.add(moduleName);
-      console.warn(
+      warnAlways(
         `Warning: multiple components named "${moduleName}" found (${normalizeSeparators(relative(rootDir, priorPath))} and ${normalizeSeparators(relative(rootDir, resolvedPath))}). ` +
           "Both are included in TypeScript definitions, but only one can be the named export.",
       );
@@ -186,7 +187,7 @@ export function collectComponents(
   documentExports: boolean,
   graph: ModuleGraph,
 ): CollectedComponents {
-  const isFile = lstatSync(input).isFile();
+  const isFile = isRegularFile(input);
   const dir = isFile ? dirname(input) : input;
   const rootDir = resolve(dir);
   // Memoized, since the same `source` is resolved several times per run.
@@ -202,13 +203,13 @@ export function collectComponents(
 
   let exports: ParsedExports = {};
   if (isFile) {
-    const entry = readFileSync(input, "utf-8");
+    const entry = readText(input);
     try {
       exports = parseExports(entry, rootDir, graph, new Set([resolve(input)]), resolve(input));
     } catch (error) {
       if (!documentExports) throw error;
       const message = error instanceof Error ? error.message : String(error);
-      console.warn(`Warning: Failed to parse component exports from ${input}: ${message}`);
+      warnAlways(`Warning: Failed to parse component exports from ${input}: ${message}`);
     }
   }
 

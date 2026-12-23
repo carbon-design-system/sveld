@@ -160,6 +160,8 @@ npx sveld --cache=false
 
 Values read from other files (an `@extendProps` target, an imported default or context key) are re-checked on every run, so editing those files never serves stale output. Upgrading sveld or Svelte clears the cache.
 
+The CLI also records what its last run read and wrote, in `last-run.json` beside the default cache. When every one of those files still has the same size and timestamps, and the options are the same, the next run writes nothing and exits early, printing the same `unchanged ...` lines, diagnostics, and exit code. It runs in full with `--check`, `--stdout`, `--check-examples` (except `=syntax`), a function in the config (`transform`, `onAppend`), `--cache=false`, or a custom cache path.
+
 ## CLI
 
 ```sh

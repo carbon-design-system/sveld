@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import type { Identifier, StringLiteral } from "svelte-ast";
 import { asRelativeSourcePath, type RelativeSourcePath } from "./brands";
+import { warnAlways } from "./logger";
 import { ModuleGraph } from "./module-graph";
 import { normalizeSeparators, SVELTE_EXT_REGEX } from "./path";
 import { UnresolvedModuleError } from "./resolve-alias";
+import { readText } from "./tracked-fs";
 
 export type ParsedExports = Record<
   string,
@@ -48,7 +49,7 @@ function resolveBarrelExports(
 
   resolving.add(targetFile);
   try {
-    return { dir, exports: readExports(graph, readFileSync(targetFile, "utf-8"), dir, resolving, targetFile) };
+    return { dir, exports: readExports(graph, readText(targetFile), dir, resolving, targetFile) };
   } catch {
     return { dir, exports: {} };
   } finally {
@@ -110,7 +111,7 @@ function readExports(
       if (resolving.has(file_path)) continue;
       resolving.add(file_path);
 
-      const export_file = readFileSync(file_path, "utf-8");
+      const export_file = readText(file_path);
       const exports = readExports(graph, export_file, dirname(file_path), resolving, file_path);
 
       resolving.delete(file_path);
@@ -150,7 +151,7 @@ function readExports(
       const chain = isBarrelChain ? resolveBarrelExports(graph, sourceValue, dir, resolving) : undefined;
 
       if (chain === null) {
-        console.warn(
+        warnAlways(
           `sveld: could not resolve re-exported module "${sourceValue}" from barrel "${dir || "."}"; skipping.`,
         );
         continue;

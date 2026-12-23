@@ -177,6 +177,9 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
   const written = (await Promise.all([...writePromises, indexWritePromise])).filter(Boolean).length;
   const total = writePromises.length + 1;
 
-  const count = written === 0 ? `unchanged ${total}` : `created ${written} of ${total}`;
-  info(`${count} TypeScript definitions in "${options.outDir}".`);
+  const unchanged = `unchanged ${total} TypeScript definitions in "${options.outDir}".`;
+  info(
+    written === 0 ? unchanged : `created ${written} of ${total} TypeScript definitions in "${options.outDir}".`,
+    unchanged,
+  );
 }

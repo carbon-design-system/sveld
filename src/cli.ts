@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { asSvelteEntryPoint } from "./brands";
-import { formatCheckReport, formatCheckReportJson } from "./check";
 import { resolveSvelteEntry } from "./get-svelte-entry";
+import { LastRunStore } from "./last-run";
 import { closestMatch } from "./levenshtein";
 import {
   loadConfigOption,
@@ -15,7 +15,8 @@ import {
 import { setQuiet } from "./logger";
 import { normalizeSeparators } from "./path";
 import { UnresolvedModuleError } from "./resolve-alias";
-import { buildAndWrite, reportRun } from "./sveld";
+import { reportDiagnostics } from "./report-diagnostics";
+import { type RecordedRun, recordRun } from "./tracked-fs";
 
 // Used only when nothing configures an entry.
 const FALLBACK_ENTRY = "src/index.js";
@@ -391,18 +392,31 @@ export async function cli(process: NodeJS.Process) {
     return usageError(`sveld: ${resolution.message}`, "entry");
   }
 
-  let run: Awaited<ReturnType<typeof buildAndWrite>>;
+  const lastRunStore = LastRunStore.open(input, options);
+  const lastRun = lastRunStore?.load();
+  if (lastRun) {
+    for (const line of lastRun.log) console.error(line);
+    reportDiagnostics(lastRun.diagnostics, options, input);
+    if (lastRun.exitCode !== EXIT_CODES.SUCCESS) process.exitCode = lastRun.exitCode;
+    return;
+  }
+
+  // Loaded only now, so an unchanged run never evaluates the pipeline.
+  const { buildAndWrite, reportRun } = await import("./sveld");
+  let recorded: RecordedRun<Awaited<ReturnType<typeof buildAndWrite>>>;
   try {
-    run = await buildAndWrite(input, options, options.stdout === true);
+    recorded = await recordRun(() => buildAndWrite(input, options, options.stdout === true));
   } catch (error) {
     if (error instanceof UnresolvedModuleError) return usageError(`sveld: ${error.message}`, "unresolved-module");
     return usageError(error instanceof Error ? error.message : String(error), "failure");
   }
 
-  const { result, check } = run;
+  const { result, check } = recorded.value;
   const { exitCode } = reportRun(result, check, options, input);
+  lastRunStore?.save(recorded.recording, result, exitCode);
 
   if (check) {
+    const { formatCheckReport, formatCheckReportJson } = await import("./check");
     if (options.format === "json") {
       process.stdout.write(formatCheckReportJson(check));
     } else {

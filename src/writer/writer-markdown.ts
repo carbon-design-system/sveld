@@ -52,7 +52,7 @@ async function writeMarkdownComponents(components: ComponentDocs, options: Write
   renderComponentIndexToMarkdown(indexDocument, document.components, options.entryExports);
   const indexFile = resolve(join(outDir, "README.md"));
   const wroteIndex = await writer.write(indexFile, indexDocument.end());
-  info(`${wroteIndex ? "created" : "unchanged"} "${indexFile}".`);
+  info(`${wroteIndex ? "created" : "unchanged"} "${indexFile}".`, `unchanged "${indexFile}".`);
 
   await Promise.all(
     document.components.map(async (component) => {
@@ -60,7 +60,7 @@ async function writeMarkdownComponents(components: ComponentDocs, options: Write
       renderComponentToMarkdown(componentDocument, component);
       const outFile = resolve(join(outDir, `${component.moduleName}.md`));
       const wasWritten = await writer.write(outFile, componentDocument.end());
-      info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`);
+      info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`, `unchanged "${outFile}".`);
     }),
   );
 }
@@ -73,5 +73,5 @@ export default async function writeMarkdown(components: ComponentDocs, options: 
 
   const outFile = resolve(options.outFile);
   const wasWritten = await new Writer().write(outFile, renderMarkdownDocument(components, options));
-  info(`${wasWritten ? "created" : "unchanged"} "${options.outFile}".`);
+  info(`${wasWritten ? "created" : "unchanged"} "${options.outFile}".`, `unchanged "${options.outFile}".`);
 }

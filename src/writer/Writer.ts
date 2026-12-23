@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parse } from "node:path";
+import { trackOutput } from "../tracked-fs";
 
 export default class Writer {
   private readonly ensuredDirs = new Set<string>();
@@ -9,6 +10,7 @@ export default class Writer {
    * file was written.
    */
   public async write(filePath: string, raw: string): Promise<boolean> {
+    trackOutput(filePath);
     try {
       if ((await readFile(filePath, "utf-8")) === raw) {
         return false;

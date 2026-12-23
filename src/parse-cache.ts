@@ -50,7 +50,7 @@ declare const __SVELD_BUILD_ID__: string | undefined;
 // caches anyway.
 const BUILD_ID = typeof __SVELD_BUILD_ID__ === "string" ? __SVELD_BUILD_ID__ : "source";
 
-function currentToolchainVersion(): string {
+export function currentToolchainVersion(): string {
   return `${sveldVersion}+${BUILD_ID}+svelte@${svelteVersion}`;
 }
 

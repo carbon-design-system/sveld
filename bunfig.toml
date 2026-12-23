@@ -51,6 +51,32 @@ ignorePatterns = ["tests/e2e/cli-crash/**"]
 "unicorn/prefer-node-protocol" = "error"
 "unicorn/prefer-number-properties" = "error"
 
+# An unchanged run is skipped by checking every file the last one read, so a
+# build's reads go through src/tracked-fs.ts. The files left out here read
+# before or after the build, or opt out of the skip (src/last-run.ts).
+[[lint.overrides]]
+files = ["src/**"]
+excludeFiles = [
+  "src/tracked-fs.ts",
+  "src/last-run.ts",
+  "src/parse-cache.ts",
+  "src/writer/Writer.ts",
+  "src/cli.ts",
+  "src/load-config.ts",
+  "src/get-svelte-entry.ts",
+  "src/report-diagnostics.ts",
+  "src/check.ts",
+  "src/resolve-types.ts",
+]
+rules = { "no-restricted-imports" = [
+  "error",
+  { paths = [
+    { name = "bun:test", message = "bun:test imports are unnecessary." },
+    { name = "node:fs", allowTypeImports = true, message = "Read through src/tracked-fs.ts." },
+    { name = "node:fs/promises", message = "Read through src/tracked-fs.ts." },
+  ] },
+] }
+
 # The published bin shim is CommonJS.
 [[lint.overrides]]
 files = ["cli.js"]

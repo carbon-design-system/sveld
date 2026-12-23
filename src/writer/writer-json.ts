@@ -1,7 +1,7 @@
 import path from "node:path";
 import { isObject } from "../ast-guards";
 import { removeSvelteExt } from "../create-exports";
-import { info } from "../logger";
+import { info, warnAlways } from "../logger";
 import type { EntryExports } from "../parse-entry-exports";
 import { formatJsonOutput, normalizeComponentFilePath } from "../path";
 import type { ComponentDocApi, ComponentDocs } from "../plugin";
@@ -70,7 +70,7 @@ function jsonFileName(component: ComponentDocApi, hasCollision: boolean, warnedM
 
   if (!warnedModuleNames.has(component.moduleName)) {
     warnedModuleNames.add(component.moduleName);
-    console.warn(
+    warnAlways(
       `Warning: multiple components named "${component.moduleName}" found. ` +
         "Their JSON files are keyed by source path instead of name to avoid overwriting each other.",
     );
@@ -95,7 +95,7 @@ async function writeJsonComponents(components: ComponentDocs, options: WriteJson
       const fileName = jsonFileName(c, hasCollision, warnedModuleNames);
       const outFile = path.resolve(path.join(outDir, fileName));
       const wasWritten = await writer.write(outFile, formatJsonOutput(c));
-      info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`);
+      info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`, `unchanged "${outFile}".`);
     }),
   );
 }
@@ -135,5 +135,5 @@ export default async function writeJson(components: ComponentDocs, options: Writ
   }
 
   const wasWritten = await new Writer().write(path.resolve(options.outFile), renderJsonDocument(components, options));
-  info(`${wasWritten ? "created" : "unchanged"} "${options.outFile}".`);
+  info(`${wasWritten ? "created" : "unchanged"} "${options.outFile}".`, `unchanged "${options.outFile}".`);
 }

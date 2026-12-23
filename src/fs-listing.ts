@@ -1,11 +1,12 @@
-import { type Dirent, existsSync, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { pathExists, readDirectory } from "./tracked-fs";
 
 export function findUp(dir: string, names: readonly string[]): string | null {
   for (let current = resolve(dir); ; current = dirname(current)) {
     for (const name of names) {
       const candidate = join(current, name);
-      if (existsSync(candidate)) return candidate;
+      if (pathExists(candidate)) return candidate;
     }
     if (dirname(current) === current) return null;
   }
@@ -75,7 +76,7 @@ export class DirectoryListings {
       for (const entryName of listing.names) listing.folded.set(foldName(entryName), entryName);
     }
     const sibling = listing.folded.get(foldName(name));
-    return sibling !== undefined && sibling !== name && existsSync(join(dir, name));
+    return sibling !== undefined && sibling !== name && pathExists(join(dir, name));
   }
 
   private read(dir: string): DirectoryListing | null {
@@ -83,7 +84,7 @@ export class DirectoryListings {
     if (listing !== undefined) return listing;
 
     try {
-      const entries = readdirSync(dir, { withFileTypes: true });
+      const entries = readDirectory(dir);
       const names = new Set<string>();
       for (const entry of entries) names.add(entry.name);
       listing = { entries, names };

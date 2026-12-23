@@ -1,4 +1,4 @@
-import { type Dirent, readFileSync, type Stats, statSync } from "node:fs";
+import type { Dirent, Stats } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Program, parseModule as parseJavaScript } from "svelte-ast";
 import { DirectoryListings } from "./fs-listing";
@@ -7,6 +7,7 @@ import { formatParseError } from "./parse-error";
 import { getParserStack } from "./parser-stack";
 import { MODULE_EXTENSIONS } from "./path";
 import { PathAliases } from "./resolve-alias";
+import { readText, statTracked } from "./tracked-fs";
 
 const JS_FAMILY_EXTENSION_REGEX = /\.[mc]?jsx?$/;
 
@@ -88,7 +89,7 @@ export class ModuleGraph {
       // The listing knows the entry's type, unless it's a symlink's target or a
       // name matched by case or normalization variant.
       const entry = this.listings.entry(parentDir, baseName);
-      stat = entry && !entry.isSymbolicLink() ? entry : statSync(base, { throwIfNoEntry: false });
+      stat = entry && !entry.isSymbolicLink() ? entry : statTracked(base);
       if (stat?.isFile()) return base;
     }
 
@@ -171,7 +172,7 @@ export class ModuleGraph {
 function parseModule(filePath: string): ParsedModule {
   let text: string;
   try {
-    text = readFileSync(filePath, "utf-8");
+    text = readText(filePath);
   } catch {
     return null;
   }
