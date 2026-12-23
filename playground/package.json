@@ -9,7 +9,7 @@
   "devDependencies": {
     "bun-plugin-page": "^0.3.1",
     "carbon-components-svelte": "^0.114.14",
-    "carbon-preprocess-svelte": "^0.15.1",
+    "carbon-preprocess-svelte": "^0.15.2",
     "deserved": "^0.12.0",
     "svelte": "^5.63.0",
     "svelte-bun": "^0.14.1",
