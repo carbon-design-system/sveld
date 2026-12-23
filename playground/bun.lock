@@ -10,7 +10,7 @@
         "deserved": "^0.12.0",
         "svelte": "^5.59.1",
         "svelte-bun": "^0.14.0",
-        "svelte-highlight": "^7.27.1",
+        "svelte-highlight": "^7.28.1",
       },
     },
   },
@@ -63,7 +63,7 @@
 
     "svelte-bun": ["svelte-bun@0.14.0", "", { "peerDependencies": { "svelte": "^3.0.0 || ^4.0.0 || ^5.0.0" } }, "sha512-/lZnG2drYV8iPsUsn0/CuYBL86ZSCIvfAIQEJKnnd3IZsM3jZPtOwV+jmqbZFfrYrykeqEmF5RZLPe92XMfO7A=="],
 
-    "svelte-highlight": ["svelte-highlight@7.27.1", "", {}, "sha512-FTAhl3pZxSqjbjjoQDj3E6ewKRiOxqoDwC6lOtffWCutef5pq2PqUNCKMJQI0+IztM+J90l8O1//R6SYs7gAiw=="],
+    "svelte-highlight": ["svelte-highlight@7.28.1", "", {}, "sha512-YF8XxMYyeyR8P7N2+r46fGxN0o7btP26T6w8ZD31eS4TDadCdjDifJsz2q+HMPzTUrJIOpA5gpV8MXDdFDtTnA=="],
 
     "zimmerframe": ["zimmerframe@1.1.5", "", {}, "sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA=="],
   }
