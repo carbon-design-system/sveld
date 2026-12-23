@@ -1,4 +1,5 @@
-import { join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { convertSvelteExt, createExports, createTypeExports, type TypeExportEntry } from "../create-exports";
 import { info } from "../logger";
 import { hashSource, type ParseCache } from "../parse-cache";
@@ -45,6 +46,26 @@ function collectIndexTypeExports(
   }
 
   return entries;
+}
+
+// Comments and other string literals match first, so a specifier inside an
+// `@example` is left alone.
+const SVELTE_SPECIFIER_REGEX =
+  /\/\*[\s\S]*?\*\/|\/\/[^\n]*|(\bfrom\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]*\.svelte)\2|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+
+// compat: with a TypeScript 7.1 content mapper for `.svelte`, `./Button.svelte`
+// resolves to the component's source over the `.d.ts` beside it.
+// `./Button.svelte.js` resolves to that `.d.ts` in every TypeScript version.
+// https://github.com/sveltejs/language-tools/issues/3324
+function bypassContentMapper(text: string, dtsPath: string, dtsPaths: ReadonlySet<string>): string {
+  const dir = dirname(dtsPath);
+  return text.replace(SVELTE_SPECIFIER_REGEX, (match, keyword?: string, quote?: string, specifier?: string) => {
+    if (keyword === undefined || quote === undefined || specifier === undefined) return match;
+    const target = resolve(dir, specifier);
+    const targetDts = `${target}.d.ts`;
+    if (!existsSync(target) || !(dtsPaths.has(targetDts) || existsSync(targetDts))) return match;
+    return `${keyword}${quote}${specifier}.js${quote}`;
+  });
 }
 
 /**
@@ -142,6 +163,9 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
     options.preamble + [createExports(options.exports), typeExports].filter((section) => section !== "").join("\n\n");
 
   const emitOptions = pickEmitOptions(options);
+  const dtsPaths = new Set(
+    document.components.map((component) => resolve(convertSvelteExt(join(options.outDir, component.filePath)))),
+  );
   const writePromises = document.components.map(async (component) => {
     const ts_filepath = convertSvelteExt(join(options.outDir, component.filePath));
     const relativeFilePath = normalizeSeparators(convertSvelteExt(component.filePath));
@@ -158,7 +182,7 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
       text = writeTsDefinition(component, emitOptions);
       if (resolvedPath) options.cache?.setGeneratedText(resolvedPath, cacheKey, text);
     }
-    const transformedText = await applyTransform(options.transform, text, {
+    const transformedText = await applyTransform(options.transform, bypassContentMapper(text, ts_filepath, dtsPaths), {
       kind: "component",
       component,
       filePath: relativeFilePath,
@@ -167,10 +191,14 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
   });
 
   const indexWritePromise = (async () => {
-    const transformedIndexDts = await applyTransform(options.transform, indexDTs, {
-      kind: "index",
-      filePath: "index.d.ts",
-    });
+    const transformedIndexDts = await applyTransform(
+      options.transform,
+      bypassContentMapper(indexDTs, ts_base_path, dtsPaths),
+      {
+        kind: "index",
+        filePath: "index.d.ts",
+      },
+    );
     return writer.write(ts_base_path, `${transformedIndexDts}\n`);
   })();
 
