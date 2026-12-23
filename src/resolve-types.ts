@@ -51,7 +51,7 @@ interface TsApi {
 
 interface TsAsyncModule {
   API: {
-    new (options: { cwd: string; fs?: unknown }): TsApi;
+    new (options: { cwd: string; fs?: unknown; runExternalCode?: boolean }): TsApi;
     prototype?: { createSnapshot?: unknown };
   };
 }
@@ -184,10 +184,12 @@ export class TypeResolver {
 
     const resolver = new TypeResolver(tsconfigPath);
     // TypeScript 7.1 takes the overlay as a per-snapshot filesystem layer;
-    // 7.0 reads it through host filesystem callbacks.
+    // 7.0 reads it through host filesystem callbacks. Without
+    // `runExternalCode`, 7.1 skips the tsconfig's content mappers, and an
+    // example's `.svelte` import fails with "is not a module".
     resolver.usesFileSystemLayer = typeof module.API.prototype?.createSnapshot === "function";
     resolver.api = resolver.usesFileSystemLayer
-      ? new module.API({ cwd })
+      ? new module.API({ cwd, runExternalCode: true })
       : new module.API({ cwd, fs: resolver.createFileSystem() });
     return { ok: true, resolver };
   }

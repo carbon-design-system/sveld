@@ -84,6 +84,16 @@ describe("TypeResolver API versions", () => {
     expect(content).toContain("value.trim();");
   });
 
+  test("TypeScript 7.1 runs the tsconfig's content mappers, so an example can import a `.svelte` file", async () => {
+    const { calls, module } = fakeModule("7.1");
+    const created = await TypeResolver.create(FIXTURE_DIR, {
+      importTs: async () => ({ installed: true, version: "7.1.0", module }),
+    });
+
+    expect(created.ok).toBe(true);
+    expect(calls.options?.runExternalCode).toBe(true);
+  });
+
   test("TypeScript 7.0 gets the examples through host filesystem callbacks", async () => {
     const { calls, module } = fakeModule("7.0");
     const created = await TypeResolver.create(FIXTURE_DIR, {
