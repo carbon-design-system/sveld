@@ -1,13 +1,12 @@
 <script lang="ts">
-  export let title = "";
+  import type { Snippet } from "svelte";
 
-  /** @type {"error" | "warning"} */
-  export let kind = "error";
+  let { children }: { children: Snippet } = $props();
 </script>
 
-<div class="tab-content-overlay" class:error={kind === "error"} class:warning={kind === "warning"}>
-  <h5>{title}</h5>
-  <p><slot /></p>
+<div class="tab-content-overlay">
+  <h5>Parse error</h5>
+  <p>{@render children()}</p>
 </div>
 
 <style>
@@ -20,20 +19,13 @@
     height: 100%;
     padding: 1rem;
     background: var(--cds-overlay);
+    outline: 2px solid var(--cds-support-error);
     outline-offset: -2px;
   }
 
   :global(.tab-content-overlay ~ [role="tabpanel"]),
   :global(.tab-content-overlay ~ :not(.tab-content-overlay)) {
     opacity: 0.4;
-  }
-
-  .error {
-    outline: 2px solid var(--cds-support-error);
-  }
-
-  .warning {
-    outline: 2px solid var(--cds-support-warning);
   }
 
   p {

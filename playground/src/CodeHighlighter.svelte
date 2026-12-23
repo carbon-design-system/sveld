@@ -1,13 +1,14 @@
 <script lang="ts">
-  export let code = "";
-  export let language: import("svelte-highlight").LanguageType;
-  export let noWrap = false;
-
   import { CopyButton } from "carbon-components-svelte";
   import Highlight from "svelte-highlight";
+  import type { LanguageType } from "svelte-highlight";
+
+  type Props = { code?: string; language: LanguageType; noWrap?: boolean };
+
+  let { code = "", language, noWrap = false }: Props = $props();
 </script>
 
-<div class="code-highlighter" class:noWrap>
+<div class={["code-highlighter", { noWrap }]}>
   <div><CopyButton text={code} /></div>
   <Highlight {language} {code} />
 </div>
