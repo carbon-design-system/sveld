@@ -34,6 +34,14 @@ function isCallExpression(node: unknown): node is CallExpression {
   return isObject(node) && node.type === "CallExpression";
 }
 
+/** `$state` or `$state.deep`, for a callee written either way. */
+export function getRuneName(callee: unknown): string | undefined {
+  if (isIdentifier(callee)) return callee.name;
+  if (!isMemberExpression(callee) || callee.computed) return undefined;
+  if (!isIdentifier(callee.object) || !isIdentifier(callee.property)) return undefined;
+  return `${callee.object.name}.${callee.property.name}`;
+}
+
 export function isCallExpressionNamed(node: unknown, calleeName: string): node is CallExpression {
   return isCallExpression(node) && isIdentifier(node.callee) && node.callee.name === calleeName;
 }

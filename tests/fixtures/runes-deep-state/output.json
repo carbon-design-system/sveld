@@ -1,0 +1,72 @@
+{
+  "syntaxMode": "runes",
+  "scriptLanguage": "ts",
+  "props": [
+    {
+      "name": "total",
+      "kind": "let",
+      "type": "number",
+      "typeSource": "default",
+      "value": "0",
+      "defaultValue": {
+        "raw": "0",
+        "kind": "literal",
+        "value": 0
+      },
+      "isFunction": false,
+      "isFunctionDeclaration": false,
+      "isRequired": false,
+      "constant": false,
+      "reactive": false
+    },
+    {
+      "name": "open",
+      "kind": "let",
+      "type": "boolean",
+      "typeSource": "default",
+      "value": "$state.deep(false)",
+      "defaultValue": {
+        "raw": "$state.deep(false)",
+        "kind": "expression"
+      },
+      "isFunction": false,
+      "isFunctionDeclaration": false,
+      "isRequired": false,
+      "constant": false,
+      "reactive": false
+    }
+  ],
+  "moduleExports": [],
+  "slots": [],
+  "events": [],
+  "typedefs": [],
+  "generics": null,
+  "rest_props": {
+    "type": "Element",
+    "name": "ul"
+  },
+  "contexts": [
+    {
+      "key": "list",
+      "typeName": "ListContext",
+      "properties": [
+        {
+          "name": "count",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "doubled",
+          "type": "number",
+          "optional": false
+        },
+        {
+          "name": "items",
+          "type": "Item[]",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "diagnostics": []
+}
