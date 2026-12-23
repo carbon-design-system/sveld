@@ -2,7 +2,7 @@
   import { HighlightEditable } from "svelte-highlight";
   import svelte from "svelte-highlight/languages/svelte";
 
-  export let code = "";
+  let { code = $bindable("") }: { code?: string } = $props();
 </script>
 
 <HighlightEditable language={svelte} --outline-width="0px" bind:code class="code-editor" />

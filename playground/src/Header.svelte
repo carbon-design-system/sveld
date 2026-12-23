@@ -7,27 +7,34 @@
     HeaderUtilities,
     SkipToContent,
   } from "carbon-components-svelte";
+  import type { Snippet } from "svelte";
   import { name, version } from "../../package.json";
   import LogoGithub20 from "./LogoGithub20.svelte";
   import { toggleTheme } from "./theme";
   import ThemeIcon from "./ThemeIcon.svelte";
+
+  let { children }: { children: Snippet } = $props();
 </script>
 
 <svelte:head><title>{name}</title></svelte:head>
 
 <Header aria-label="Navigation" href="/">
-  <SkipToContent slot="skipToContent" />
-  <span slot="platform">
-    {name}
-    <code title="Version {version}">v{version}</code>
-  </span>
+  {#snippet skipToContent()}
+    <SkipToContent />
+  {/snippet}
+  {#snippet platform()}
+    <span>
+      {name}
+      <code title="Version {version}">v{version}</code>
+    </span>
+  {/snippet}
   <HeaderUtilities>
-    <HeaderGlobalAction icon={ThemeIcon} iconDescription="Toggle theme" on:click={toggleTheme} />
+    <HeaderGlobalAction icon={ThemeIcon} iconDescription="Toggle theme" onclick={toggleTheme} />
     <HeaderActionLink icon={LogoGithub20} href="https://github.com/carbon-design-system/sveld" target="_blank" />
   </HeaderUtilities>
 </Header>
 
-<Content><slot /></Content>
+<Content>{@render children()}</Content>
 
 <style>
   :global(.bx--content) {
