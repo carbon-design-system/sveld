@@ -160,6 +160,8 @@ By default sveld writes to `types/` (set `typesOptions.outDir` to change it):
 - one `<Name>.svelte.d.ts` per component
 - an `index.d.ts` barrel that re-exports every component, mirroring your entry file
 
+With `outDir` set to the source folder, each `.d.ts` sits beside its component, and sveld writes `"./Button.svelte.js"` where it would write `"./Button.svelte"`. Both name `Button.svelte.d.ts`, but a consumer's TypeScript 7.1 content mapper resolves the second to the component's source instead, and loses the generated types.
+
 `typesOptions.preamble` prepends text to `index.d.ts`, and `typesOptions.indexTypes` also re-exports each component's `Props` type from it. See [`typesOptions`](options.md#typesoptions).
 
 A JavaScript entry cannot export a type, so to publish types from it, put them in a `.d.ts` beside an empty `.js` and star-export that module. An `export * from "./types.js"` whose target brings no component or value exports is kept as written in `index.d.ts`, where TypeScript resolves it to `types.d.ts`:

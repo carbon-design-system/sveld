@@ -1328,6 +1328,60 @@ describe("typesOptions.transform", () => {
   });
 });
 
+describe("types written beside their components", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    dir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-colocated-"));
+    writeFileSync(path.join(dir, "index.js"), `export { default as Link } from "./Link.svelte";\n`);
+    writeFileSync(path.join(dir, "Button.svelte"), "<script>\n  export let kind = 1;\n</script>\n");
+    writeFileSync(
+      path.join(dir, "Link.svelte"),
+      `<script>
+  /** @extends {"./Button.svelte"} ButtonProps */
+  /**
+   * @example
+   * \`\`\`js
+   * import Button from "./Button.svelte";
+   * \`\`\`
+   */
+  export let href = "";
+  /** @type {typeof import("./Internal.svelte")} */
+  export let internal;
+</script>
+`,
+    );
+    // Has no `.d.ts`: not exported, so not generated without `glob`.
+    writeFileSync(path.join(dir, "Internal.svelte"), "<p />\n");
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+    jest.restoreAllMocks();
+  });
+
+  test("name the `.d.ts` through `.svelte.js`, so a content mapper doesn't resolve the source", async () => {
+    writeFileSync(path.join(dir, "Button.svelte.d.ts"), "export {};\n");
+    const result = await generateBundle(path.join(dir, "index.js"), false);
+    await writeTsDefinitions(result.allComponentsForTypes, {
+      outDir: path.relative(process.cwd(), dir),
+      inputDir: dir,
+      preamble: "",
+      exports: result.exports,
+      indexTypes: true,
+    });
+    const index = readFileSync(path.join(dir, "index.d.ts"), "utf-8");
+    const link = readFileSync(path.join(dir, "Link.svelte.d.ts"), "utf-8");
+
+    expect(index).toContain('export { default as Link } from "./Link.svelte.js";');
+    expect(index).toContain('export type { LinkProps } from "./Link.svelte.js";');
+    expect(link).toContain('import type { ButtonProps } from "./Button.svelte.js";');
+    expect(link).toContain('import Button from "./Button.svelte";');
+    expect(link).toContain('typeof import("./Internal.svelte")');
+  });
+});
+
 describe("typesOptions.indexTypes", () => {
   beforeEach(() => {
     jest.spyOn(console, "error").mockImplementation(() => {});
