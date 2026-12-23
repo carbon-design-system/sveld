@@ -77,7 +77,8 @@ rules = { "@typescript-eslint/no-explicit-any" = "off", "no-restricted-syntax" =
 # svelte-lint (`bun run lint:svelte`) lints their scripts and markup
 # expressions with the rules above, and their markup with these.
 [svelte-lint]
-rules = { "svelte/compiler" = "error" }
+# The playground is prerendered, where `window` and `document` don't exist.
+rules = { "svelte/compiler" = "error", "svelte/no-top-level-browser-globals" = "error" }
 ignorePatterns = ["tests/fixtures/**", "tests/e2e/**"]
 
 [fmt]
