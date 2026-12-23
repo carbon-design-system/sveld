@@ -12,7 +12,7 @@
         "knip": "^6.57.0",
         "ostia": "^0.8.1",
         "svelte": "^5.63.0",
-        "svelte-ast": "^0.19.0",
+        "svelte-ast": "^0.20.0",
         "svelte-lint": "^0.10.0",
         "typescript": "^7.1.2",
       },
@@ -237,7 +237,7 @@
 
     "svelte": ["svelte@5.63.0", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "@jridgewell/sourcemap-codec": "^1.6.0", "@sveltejs/acorn-typescript": "^1.0.13", "@types/estree": "^1.0.9", "acorn": "^8.18.0", "aria-query": "5.3.1", "axobject-query": "^4.1.0", "devalue": "^6.0.4", "esm-env": "^1.2.1", "esrap": "^2.4.2", "is-reference": "^3.0.3", "locate-character": "^3.0.0", "magic-string": "^0.30.11", "zimmerframe": "^1.1.2" } }, "sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q=="],
 
-    "svelte-ast": ["svelte-ast@0.19.0", "", {}, "sha512-AW0Vh3LlAUXkO401PeullFMwYfp8ymWJQINVR8Homl6v8u13EpRfZsqWqEXRveUJUIt4pRDBr1O8pzZE28MV+Q=="],
+    "svelte-ast": ["svelte-ast@0.20.0", "", {}, "sha512-Ee13zP8ThpalPWc+P1h2MwrjBRw33TO5TuGyWHu0aXWfuDnzm7LHnoFnlwUsqGTv1te98wbNw//DJuKD/YL87w=="],
 
     "svelte-lint": ["svelte-lint@0.10.0", "", { "bin": { "svelte-lint": "cli.js" } }, "sha512-NZu/bycoPgKwNfBt3VET/10cewpd1UTphHbE+qmwqg3x9IlvkM+dO9TZ1/Lh5VWjNevI+vfVmUdxoNjK7egGbQ=="],
 
