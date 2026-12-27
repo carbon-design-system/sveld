@@ -1,12 +1,4 @@
-import type {
-  BaseFunction,
-  EntityName,
-  TSDeclareMethod,
-  TSEnumDeclaration,
-  TSNode,
-  TypeElement,
-  TypeNode,
-} from "svelte-ast";
+import type { BaseFunction, EntityName, TSDeclareMethod, TSEnumDeclaration, TSNode, TypeNode } from "svelte-ast";
 import { SKIP, walk } from "svelte-ast/walk";
 import type {
   LocalTypeDeclaration,
@@ -22,13 +14,7 @@ import { nodeTypeGuard } from "./walk";
 
 // Only these type nodes have names `collectReferencedTypeDependencies`
 // reads off directly; it walks into any other node.
-const isTypeDependencyNode = nodeTypeGuard([
-  "TSInterfaceDeclaration",
-  "TSTypeAliasDeclaration",
-  "TSTypeAnnotation",
-  "TSTypeLiteral",
-  "TSTypeReference",
-]);
+const isTypeDependencyNode = nodeTypeGuard(["TSInterfaceDeclaration", "TSTypeReference"]);
 
 export function getTypeReferenceName(typeName: EntityName): string {
   return typeName.type === "Identifier" ? typeName.name : typeName.right.name;
@@ -66,45 +52,26 @@ export function collectReferencedTypeDependencies(
 ) {
   if (!typeNode) return;
 
-  const collect = (node: TSNode | undefined) =>
-    collectReferencedTypeDependencies(ctx, node, referencedImportedTypes, referencedLocalTypes, visitedLocalTypes);
+  const collectReference = (typeName: EntityName, typeArguments: TypeNode[] | undefined) =>
+    collectTypeReferenceDependencies(
+      ctx,
+      typeName,
+      typeArguments,
+      referencedImportedTypes,
+      referencedLocalTypes,
+      visitedLocalTypes,
+    );
 
-  // Cases pick the parts of a node that name types; other nodes are
-  // walked as-is.
   walk(typeNode, {
     enter(node) {
       if (!isTypeDependencyNode(node)) return;
       switch (node.type) {
         case "TSInterfaceDeclaration":
           // Each `extends B<C>` clause names a type like a reference does.
-          for (const heritage of node.extends ?? []) {
-            collectTypeReferenceDependencies(
-              ctx,
-              heritage.expression,
-              heritage.typeParameters?.params,
-              referencedImportedTypes,
-              referencedLocalTypes,
-              visitedLocalTypes,
-            );
-          }
-          collectMemberDependencies(node.body.body, collect);
-          return SKIP;
-        case "TSTypeAliasDeclaration":
-        case "TSTypeAnnotation":
-          collect(node.typeAnnotation);
-          return SKIP;
-        case "TSTypeLiteral":
-          collectMemberDependencies(node.members, collect);
-          return SKIP;
+          for (const { expression } of node.extends ?? []) collectReference(expression, undefined);
+          return;
         case "TSTypeReference":
-          collectTypeReferenceDependencies(
-            ctx,
-            node.typeName,
-            node.typeArguments?.params,
-            referencedImportedTypes,
-            referencedLocalTypes,
-            visitedLocalTypes,
-          );
+          collectReference(node.typeName, node.typeArguments?.params);
           return SKIP;
       }
     },
@@ -196,12 +163,6 @@ function collectTypeReferenceDependencies(
 
   for (const param of typeArguments ?? []) {
     collectReferencedTypeDependencies(ctx, param, referencedImportedTypes, referencedLocalTypes, visitedLocalTypes);
-  }
-}
-
-function collectMemberDependencies(members: TypeElement[], collect: (node: TSNode | undefined) => void) {
-  for (const member of members) {
-    if (member.type === "TSPropertySignature") collect(member.typeAnnotation?.typeAnnotation);
   }
 }
 
