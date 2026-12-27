@@ -21,7 +21,6 @@ import type { ParserContext, TypedefMember } from "./context";
 import { trackPropLocalName } from "./context";
 import { recordPropSveldIgnore } from "./diagnostics";
 import { addDispatchedEvent } from "./events";
-import { collectGenericsAttributeTypeDependencies } from "./generics";
 import { processNodeJSDoc } from "./node-jsdoc";
 import { parseObjectTypeLiteralMembers } from "./object-type-literal";
 import { propJsDocFields, resolvePropTypeAndDocs, withExplicitDefault } from "./prop-shared";
@@ -295,7 +294,8 @@ function collectScriptTypeDeclaration(
   if (statement.type === "ImportDeclaration" && statement.source?.value) {
     for (const specifier of statement.specifiers) {
       const isNamed = specifier.type === "ImportSpecifier";
-      if (statement.importKind !== "type" && !(isNamed && specifier.importKind === "type")) continue;
+      // A named value import is read by `collectValueImportBindings`.
+      if (isNamed && statement.importKind !== "type" && specifier.importKind !== "type") continue;
 
       const localName = specifier.local.name;
       ctx.typeImportBindingsByLocalName.set(localName, {
@@ -397,7 +397,6 @@ export function collectScriptTypeInfo(ctx: ParserContext, parsed: AST.Root) {
       const referencedImportedTypes = new Set<string>();
       const referencedLocalTypes = new Set<string>();
       collectReferencedTypeDependencies(ctx, effectiveTypeNode, referencedImportedTypes, referencedLocalTypes);
-      collectGenericsAttributeTypeDependencies(ctx, referencedImportedTypes, referencedLocalTypes);
 
       const declarationMetadata: RunesPropsDeclarationMetadata = {
         canonicalType,
