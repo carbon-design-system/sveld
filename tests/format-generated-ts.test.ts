@@ -87,6 +87,25 @@ describe("formatGeneratedTypeScript", () => {
     expect(formatGeneratedTypeScript(raw)).toBe('type A = {\n  a: "\\\\" | {\n    b: string\n  }\n};\n');
   });
 
+  test("reads the strings after one that ends in an escaped backslash", () => {
+    const raw = String.raw`type Sep = "/" | "\\";
+type Item = { a: "x;y"; b: "{" };
+type Pad = { a: "\\"; b: "x  y" };
+`;
+    expect(formatGeneratedTypeScript(raw)).toBe(
+      String.raw`type Sep = "/" | "\\";
+type Item = {
+  a: "x;y";
+  b: "{"
+};
+type Pad = {
+  a: "\\";
+  b: "x  y"
+};
+`,
+    );
+  });
+
   test("indents a wrapped union member or member access one level past the line it continues", () => {
     const raw =
       'type Size = "sm"\n| "lg";\ntype A = import("svelte/elements")\n.SvelteHTMLElements["a"];\ntype P = {\ndir?: "ascending"\n| "none";\n};\ntype F = (\n...args: any[]\n) => void;';

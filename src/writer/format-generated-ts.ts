@@ -114,19 +114,14 @@ function popTrailingWhitespace(out: string[]): void {
 function hasMultipleFlatStatements(content: string): boolean {
   if (content.includes("{")) return false;
 
-  let quote = 0;
   let semicolons = 0;
 
   for (let i = 0; i < content.length; i++) {
     const c = content.charCodeAt(i);
 
-    if (quote !== 0) {
-      if (c === quote && content.charCodeAt(i - 1) !== CH_BACKSLASH) quote = 0;
-      continue;
-    }
-
     if (c === CH_DOUBLE_QUOTE || c === CH_SINGLE_QUOTE || c === CH_BACKTICK) {
-      quote = c;
+      i = findStringClose(content, i);
+      if (i === -1) return false;
       continue;
     }
 
@@ -136,12 +131,17 @@ function hasMultipleFlatStatements(content: string): boolean {
   return false;
 }
 
-// Returns -1 when unclosed. A quote after a backslash never closes, even
-// when that backslash is itself escaped (`\\`).
+function isEscaped(raw: string, at: number): boolean {
+  let start = at;
+  while (raw.charCodeAt(start - 1) === CH_BACKSLASH) start--;
+  return (at - start) % 2 === 1;
+}
+
+// Returns -1 when unclosed.
 function findStringClose(raw: string, open: number): number {
   const quote = raw[open];
   let at = raw.indexOf(quote, open + 1);
-  while (at !== -1 && raw.charCodeAt(at - 1) === CH_BACKSLASH) {
+  while (at !== -1 && isEscaped(raw, at)) {
     at = raw.indexOf(quote, at + 1);
   }
   return at;
@@ -365,20 +365,15 @@ function collapseSpaces(line: string): string {
   if (!line.includes("  ")) return line;
 
   let out = "";
-  let quote = 0;
 
   for (let i = 0; i < line.length; i++) {
     const c = line.charCodeAt(i);
 
-    if (quote !== 0) {
-      out += line[i];
-      if (c === quote && line.charCodeAt(i - 1) !== CH_BACKSLASH) quote = 0;
-      continue;
-    }
-
     if (c === CH_DOUBLE_QUOTE || c === CH_SINGLE_QUOTE || c === CH_BACKTICK) {
-      quote = c;
-      out += line[i];
+      const close = findStringClose(line, i);
+      if (close === -1) return out + line.slice(i);
+      out += line.slice(i, close + 1);
+      i = close;
       continue;
     }
 
