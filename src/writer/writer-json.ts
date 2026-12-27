@@ -1,10 +1,9 @@
 import path from "node:path";
 import { isObject } from "../ast-guards";
-import { removeSvelteExt } from "../create-exports";
 import { info } from "../logger";
 import type { EntryExports } from "../parse-entry-exports";
 import { formatJsonOutput, normalizeComponentFilePath } from "../path";
-import type { ComponentDocApi, ComponentDocs } from "../plugin";
+import type { ComponentDocs } from "../plugin";
 import { buildComponentApiDocument, type ComponentApiDocument } from "./document-model";
 import Writer from "./Writer";
 
@@ -62,39 +61,14 @@ function stripSourceRanges(value: unknown): unknown {
   return value;
 }
 
-// `--glob` can find two components with one `moduleName`
-// (`Menu/Menu.svelte`, `icons/Menu.svelte`), so on a collision the file
-// is named from the source path instead.
-function jsonFileName(component: ComponentDocApi, hasCollision: boolean, warnedModuleNames: Set<string>): string {
-  if (!hasCollision) return `${component.moduleName}.api.json`;
-
-  if (!warnedModuleNames.has(component.moduleName)) {
-    warnedModuleNames.add(component.moduleName);
-    console.warn(
-      `Warning: multiple components named "${component.moduleName}" found. ` +
-        "Their JSON files are keyed by source path instead of name to avoid overwriting each other.",
-    );
-  }
-
-  return `${removeSvelteExt(component.filePath)}.api.json`;
-}
-
 async function writeJsonComponents(components: ComponentDocs, options: WriteJsonOptions, outDir: string) {
   const output = buildJsonDocument(components, { inputDir: options.inputDir, source: options.source }).components;
-
-  const moduleNameCounts = new Map<string, number>();
-  for (const component of output) {
-    moduleNameCounts.set(component.moduleName, (moduleNameCounts.get(component.moduleName) ?? 0) + 1);
-  }
-  const warnedModuleNames = new Set<string>();
   const writer = new Writer();
 
   await Promise.all(
-    output.map(async (c) => {
-      const hasCollision = (moduleNameCounts.get(c.moduleName) ?? 0) > 1;
-      const fileName = jsonFileName(c, hasCollision, warnedModuleNames);
-      const outFile = path.resolve(path.join(outDir, fileName));
-      const wasWritten = await writer.write(outFile, formatJsonOutput(c));
+    output.map(async (component) => {
+      const outFile = path.resolve(path.join(outDir, `${component.moduleName}.api.json`));
+      const wasWritten = await writer.write(outFile, formatJsonOutput(component));
       info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`);
     }),
   );

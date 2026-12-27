@@ -1,4 +1,4 @@
-import { convertSvelteExt, createExports, createTypeExports, removeSvelteExt } from "../src/create-exports";
+import { convertSvelteExt, createExports, createTypeExports } from "../src/create-exports";
 import { mockParsedExport, mockParsedExports } from "./test-brands";
 
 describe("createExports", () => {
@@ -135,11 +135,6 @@ export { add as addTab, removeTab } from "./model.js";`);
     });
 
     expect(createExports(source)).toEqual('export { default as Theme, themes } from "./Theme/Theme.svelte";');
-  });
-
-  test("removeSvelteExt", () => {
-    expect(removeSvelteExt("input.svelte")).toEqual("input");
-    expect(removeSvelteExt("ComponentName.svelte")).toEqual("ComponentName");
   });
 
   test("convertSvelteExt", () => {

@@ -98,12 +98,6 @@ function globComponentSources(graph: ModuleGraph, rootDir: string): GlobbedCompo
     .sort((a, b) => compareText(a.source, b.source));
 }
 
-// A source without `.svelte` (`export { X } from "./dir"`) still needs
-// glob resolution.
-function isUnresolvedBarrelSource(source: string): boolean {
-  return !hasSvelteExtension(source);
-}
-
 function isWithinSourceDir(dirSource: string, candidateSource: string): boolean {
   const dir = dirSource.endsWith("/") ? dirSource : `${dirSource}/`;
   return candidateSource.startsWith(dir);
@@ -148,7 +142,9 @@ export function mergeGlobbedComponents(
     const resolvedPath = resolveComponentFilePath(source);
 
     const exportEntry = exports[moduleName];
-    if (exportEntry && isUnresolvedBarrelSource(exportEntry.source) && isWithinSourceDir(exportEntry.source, source)) {
+    // A source without `.svelte` (`export { X } from "./dir"`) still needs
+    // glob resolution.
+    if (exportEntry && !hasSvelteExtension(exportEntry.source) && isWithinSourceDir(exportEntry.source, source)) {
       // Same object sits in `allComponentEntries`, so updating `source` is
       // enough. Swap the old directory path out of `state.seenPaths` for the
       // resolved file path, or the next pass treats it as a basename collision.

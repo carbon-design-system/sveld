@@ -167,16 +167,10 @@ function buildSignature(source: ModuleSource, fn: FunctionLike, returnType?: str
 }
 
 function inferLiteralType(init: Expression): string | undefined {
-  if (init.type === "Literal") {
-    const value = init.value;
-    if (typeof value === "string") return "string";
-    if (typeof value === "number") return "number";
-    if (typeof value === "boolean") return "boolean";
-  }
+  const value = staticPrimitiveValue(init);
+  if (value !== undefined) return primitiveType(value);
   if (init.type === "TemplateLiteral") return "string";
-  // Negative numeric literals parse as `UnaryExpression` (`-1`),
-  // not `Literal`.
-  if (init.type === "UnaryExpression" && (init.operator === "-" || init.operator === "+")) {
+  if (init.type === "UnaryExpression" && init.operator === "+") {
     return init.argument.type === "Literal" && typeof init.argument.value === "number" ? "number" : undefined;
   }
   // `String(x)`, `Number(x)`, `Boolean(x)` convert whatever they're given.
@@ -501,10 +495,8 @@ function findImportSource(
       if (specifier.type === "ImportNamespaceSpecifier") {
         return { specifier: specifierValue, importedName: "*", isTypeOnly };
       }
-      if (specifier.type === "ImportSpecifier") {
-        const importedName = identifierName(specifier.imported) ?? name;
-        return { specifier: specifierValue, importedName, isTypeOnly };
-      }
+      const importedName = identifierName(specifier.imported) ?? name;
+      return { specifier: specifierValue, importedName, isTypeOnly };
     }
   }
 

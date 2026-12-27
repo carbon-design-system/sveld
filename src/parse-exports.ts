@@ -48,7 +48,7 @@ function resolveBarrelExports(
 
   resolving.add(targetFile);
   try {
-    return { dir, exports: readExports(graph, readFileSync(targetFile, "utf-8"), dir, resolving, targetFile) };
+    return { dir, exports: parseExports(readFileSync(targetFile, "utf-8"), dir, graph, resolving, targetFile) };
   } catch {
     return { dir, exports: {} };
   } finally {
@@ -56,27 +56,15 @@ function resolveBarrelExports(
   }
 }
 
-// `resolving` holds absolute paths not to follow `export *` into, such as
-// the entry itself, so a self-re-exporting barrel stops there. `fromFile`
-// is named when an `export *` can't be resolved.
+// `resolving` holds the files on the current call stack, the entry
+// included, so an `export *` cycle stops there. `fromFile` is named when
+// an `export *` can't be resolved.
 export function parseExports(
   source: string,
   dir: string,
   graph: ModuleGraph = new ModuleGraph(),
   resolving: Set<string> = new Set(),
   fromFile = dir,
-): ParsedExports {
-  return readExports(graph, source, dir, resolving, fromFile);
-}
-
-// `resolving` is the paths on the current call stack, so `export *` cycles
-// break. `fromFile` is only named in a thrown `UnresolvedModuleError`.
-function readExports(
-  graph: ModuleGraph,
-  source: string,
-  dir: string,
-  resolving: Set<string>,
-  fromFile: string,
 ): ParsedExports {
   const ast = graph.parseJavaScript(fromFile, source);
 
@@ -111,7 +99,7 @@ function readExports(
       resolving.add(file_path);
 
       const export_file = readFileSync(file_path, "utf-8");
-      const exports = readExports(graph, export_file, dirname(file_path), resolving, file_path);
+      const exports = parseExports(export_file, dirname(file_path), graph, resolving, file_path);
 
       resolving.delete(file_path);
 
