@@ -226,7 +226,7 @@ function buildSlots(ctx: ParserContext): ComponentSlot[] {
           slotProp.value = getPropTypeByLocalOrPublic(ctx, slotProp.value);
         }
         slotProp.value ??= "any";
-        new_props.push(`${key}: ${slotProp.value}`);
+        new_props.push(`${key}${slotProp.optional ? "?" : ""}: ${slotProp.value}`);
       }
 
       const widenSuffix = slot_props_unresolved_spread ? " & Record<string, any>" : "";

@@ -1265,6 +1265,18 @@ describe("ComponentParser", () => {
     ]);
   });
 
+  test("keeps a spread variable's optional members optional in the slot props", () => {
+    const result = parse(`<script lang="ts">
+      let row: { a?: string; b: number; c?: boolean };
+    </script>
+    <slot {...row} />
+    <slot name="defaults" c={true} {...row} a="x" />`);
+    expect(result.slots.map(({ slot_props }) => slot_props)).toEqual([
+      "{\n  a?: string;\n  b: number;\n  c?: boolean;\n}",
+      '{\n  c: boolean;\n  a: "x";\n  b: number;\n}',
+    ]);
+  });
+
   describe("rest props spread through a local object", () => {
     const restPropsOf = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics).rest_props;
 
