@@ -118,6 +118,12 @@ export function isTupleType(text: string): boolean {
   return trimmed.startsWith("[") && indexOfClosingBracket(trimmed, 0) === trimmed.length - 1;
 }
 
+// A union or intersection of object types isn't one literal.
+export function isObjectTypeLiteral(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.startsWith("{") && indexOfClosingBracket(trimmed, 0) === trimmed.length - 1;
+}
+
 // Splits at the first top-level arrow, so `(a: A) => () => B`
 // gives `() => B`.
 export function returnTypeOfFunctionType(type: string | undefined): string | undefined {

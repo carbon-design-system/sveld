@@ -527,6 +527,17 @@ describe("ComponentParser", () => {
     expect(parseTypedef("Foo")).toHaveLength(1);
   });
 
+  test("a union of object types isn't read as one object", () => {
+    const result = parse(`<script lang="ts">
+      import { setContext } from "svelte";
+      let either: { a: string } | { b: string } = { a: "" };
+      setContext("k", either);
+    </script>
+    <slot value={either.a} />`);
+    expect(result.contexts).toMatchObject([{ type: "{ a: string } | { b: string }", properties: [] }]);
+    expect(result.slots[0].slot_props).toBe("{ value: any }");
+  });
+
   describe("`@param` and `@returns` without a type", () => {
     const jsdoc = "/** Gets.\n * @param id - The id\n * @param rest - The rest\n * @returns The item */";
 

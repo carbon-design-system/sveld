@@ -1,5 +1,5 @@
 import type { MemberExpression } from "svelte-ast";
-import { splitTopLevel } from "../type-text";
+import { isObjectTypeLiteral, splitTopLevel } from "../type-text";
 import type { ParserContext } from "./context";
 import { getPropTypeByLocalOrPublic } from "./context";
 import { findVariableTypeAndDescription } from "./variable-jsdoc";
@@ -8,10 +8,9 @@ const WORD_CHAR_REGEX = /\w/;
 const READONLY_MODIFIER_REGEX = /^readonly\s+/;
 
 export function extractPropertyType(typeStr: string, propName: string): string | undefined {
-  const trimmed = typeStr.trim();
-  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return undefined;
+  if (!isObjectTypeLiteral(typeStr)) return undefined;
 
-  const segments = splitTopLevel(trimmed.slice(1, -1), ";,").map((segment) =>
+  const segments = splitTopLevel(typeStr.trim().slice(1, -1), ";,").map((segment) =>
     segment.trim().replace(READONLY_MODIFIER_REGEX, ""),
   );
 

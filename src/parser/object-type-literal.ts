@@ -1,6 +1,5 @@
-import { indexOfTopLevel, splitTopLevel } from "../type-text";
+import { indexOfTopLevel, isObjectTypeLiteral, splitTopLevel } from "../type-text";
 
-const OBJECT_TYPE_LITERAL_REGEX = /^\{([\s\S]*)\}$/;
 const MEMBER_NAME_REGEX = /^[A-Za-z_$][\w$]*$/;
 const READONLY_MODIFIER_REGEX = /^readonly\s+/;
 const INDEX_SIGNATURE_REGEX = /^\[[\w$]+\s*:[^\]]+\]$/;
@@ -26,11 +25,9 @@ export function parseObjectTypeLiteralMembers(
   typeText: string,
   { skipIndexSignatures = false, withReadonly = false } = {},
 ): ObjectTypeLiteralMember[] | null {
-  const trimmed = typeText.trim();
-  const match = OBJECT_TYPE_LITERAL_REGEX.exec(trimmed);
-  if (!match) return null;
+  if (!isObjectTypeLiteral(typeText)) return null;
 
-  const body = match[1].trim();
+  const body = typeText.trim().slice(1, -1).trim();
   if (body === "") return [];
 
   const members: ObjectTypeLiteralMember[] = [];
