@@ -328,18 +328,67 @@ function isValidType(ctx: ParserContext, type: string | undefined, name: string,
   return false;
 }
 
+// One diagnostic per declaration, since its type often repeats the
+// invalid type of a parameter.
+function replaceInvalidSignature(
+  ctx: ParserContext,
+  signature: Pick<ComponentProp, "type" | "params" | "returnType" | "source">,
+  name: string,
+  { checkType = true } = {},
+) {
+  let reported = false;
+  const isInvalid = (type: string | undefined) => {
+    if (type === undefined || isValidTypeText(type)) return false;
+    reported ||= !isValidType(ctx, type, name, signature.source);
+    return true;
+  };
+  if (checkType && isInvalid(signature.type)) signature.type = "any";
+  if (isInvalid(signature.returnType)) signature.returnType = "any";
+  if (signature.params?.some(({ type }) => isInvalid(type))) {
+    signature.params = signature.params.map((param) =>
+      isValidTypeText(param.type) ? param : { ...param, type: "any" },
+    );
+  }
+}
+
+function replaceInvalidExportTypes(ctx: ParserContext, exported: ComponentProp) {
+  if (exported.typeSource !== "typescript") {
+    replaceInvalidSignature(ctx, exported, exported.name, { checkType: exported.typeSource === "jsdoc" });
+  }
+  for (const member of exported.members ?? []) {
+    replaceInvalidSignature(ctx, member, `${exported.name}.${member.name}`);
+  }
+}
+
 // A JSDoc `{type}` is copied into the `.d.ts` as written, so one that
 // doesn't parse (`{"a" | }`, closure-style `{?string}`) would break
 // the whole file; it's typed `any` instead, with an error.
 function replaceInvalidTypes(
   ctx: ParserContext,
-  props: ComponentProp[],
-  events: SerializedComponentEvent[],
-  slots: ComponentSlot[],
-  typedefs: TypeDef[],
+  {
+    props,
+    moduleExports,
+    events,
+    slots,
+    typedefs,
+    contexts,
+  }: {
+    props: ComponentProp[];
+    moduleExports: ComponentProp[];
+    events: SerializedComponentEvent[];
+    slots: ComponentSlot[];
+    typedefs: TypeDef[];
+    contexts: ComponentContext[];
+  },
 ) {
-  for (const prop of props) {
-    if (prop.typeSource === "jsdoc" && !isValidType(ctx, prop.type, prop.name, prop.source)) prop.type = "any";
+  for (const exported of [...props, ...moduleExports]) replaceInvalidExportTypes(ctx, exported);
+  for (const context of [...contexts, ...ctx.pendingContextKeyCandidates]) {
+    const key = "key" in context ? context.key : context.importedName;
+    const { source } = context;
+    if (!isValidType(ctx, context.type, key, source)) context.type = "any";
+    for (const property of context.properties) {
+      if (!isValidType(ctx, property.type, `${key}.${property.name}`, source)) property.type = "any";
+    }
   }
   for (const event of events) {
     if (event.type === "dispatched" && !isValidType(ctx, event.detail, event.name, event.source)) event.detail = "any";
@@ -649,7 +698,7 @@ export function finalizeComponent(ctx: ParserContext, walk: ComponentWalkResult)
 
   recordUnknownPropTypes(ctx, props);
   recordBindThisTypeMismatches(ctx, props, tagTypes);
-  replaceInvalidTypes(ctx, props, events, slots, typedefs);
+  replaceInvalidTypes(ctx, { props, moduleExports, events, slots, typedefs, contexts });
 
   const unfollowableEscapes = queueDispatcherEscapes(ctx, walk);
   recordOrphanJsDocEvents(ctx, dispatchedEvents, unfollowableEscapes);

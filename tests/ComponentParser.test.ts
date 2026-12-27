@@ -1219,6 +1219,52 @@ describe("ComponentParser", () => {
     ]);
   });
 
+  test("types an invalid JSDoc type `any` in module exports and contexts", () => {
+    const result = parse(`<script module>
+      /** @type {?string} */
+      export const exported = null;
+      /**
+       * @param {?string} id
+       * @returns {string}
+       */
+      export function find(id) { return id; }
+      export class Store {
+        /** @type {?string} */
+        id;
+      }
+    </script>
+    <script>
+      import { setContext } from "svelte";
+      import { KEY } from "./keys";
+      /** @type {?string} */
+      let whole;
+      setContext("whole", whole);
+      setContext("member", { whole });
+      setContext(KEY, whole);
+      /** @param {?string} id */
+      export function open(id) {}
+    </script>`);
+
+    const [exported, find, store] = result.moduleExports;
+    expect(exported.type).toBe("any");
+    expect(find).toMatchObject({ params: [{ name: "id", type: "any" }], returnType: "string" });
+    expect(store.members).toMatchObject([{ name: "id", type: "any" }]);
+    expect(result.contexts).toMatchObject([
+      { key: "whole", type: "any" },
+      { key: "member", properties: [{ name: "whole", type: "any" }] },
+    ]);
+    expect(result.props[0].params).toMatchObject([{ name: "id", type: "any" }]);
+    expect(result.diagnostics?.filter(({ kind }) => kind === "type-syntax-error").map(({ name }) => name)).toEqual([
+      "open",
+      "exported",
+      "find",
+      "Store.id",
+      "whole",
+      "member.whole",
+      "KEY",
+    ]);
+  });
+
   describe("rest props spread through a local object", () => {
     const restPropsOf = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics).rest_props;
 
