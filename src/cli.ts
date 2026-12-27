@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
-import { asSvelteEntryPoint } from "./brands";
 import { formatCheckReport, formatCheckReportJson } from "./check";
 import { resolveSvelteEntry } from "./get-svelte-entry";
 import { closestMatch } from "./levenshtein";
@@ -13,7 +12,6 @@ import {
   validateOptions,
 } from "./load-config";
 import { setQuiet } from "./logger";
-import { normalizeSeparators } from "./path";
 import { UnresolvedModuleError } from "./resolve-alias";
 import { buildAndWrite, reportRun } from "./sveld";
 
@@ -94,32 +92,8 @@ type CliFlagResult =
   | { kind: "option"; option: Partial<SveldRuntimeOptions> }
   | { kind: "help" }
   | { kind: "version" }
-  | { kind: "unknown"; arg: string; suggestion?: string }
+  | { kind: "unknown"; arg: string; suggestion?: string; positionalHint?: boolean }
   | { kind: "usage-error"; message: string };
-
-// Only for suggesting a fix for a typo'd flag.
-const KNOWN_FLAGS = [
-  "help",
-  "version",
-  "glob",
-  "types",
-  "json",
-  "markdown",
-  "quiet",
-  "stdout",
-  "strict",
-  "report-diagnostics",
-  "check-examples",
-  "fail-fast",
-  "entry",
-  "config",
-  "cache",
-  "check",
-  "check-level",
-  "types-format",
-  "types-index-types",
-  "format",
-];
 
 const SHORT_FLAGS = new Map([
   ["-h", "--help"],
@@ -154,6 +128,9 @@ const SPACE_SEPARATED_VALUE_FLAGS = new Set([
   "format",
   "check-level",
 ]);
+
+// Only for suggesting a fix for a typo'd flag.
+const KNOWN_FLAGS = ["help", "version", ...BOOLEAN_FLAGS, ...SPACE_SEPARATED_VALUE_FLAGS];
 
 // These error without a value, instead of using a bare default.
 const REQUIRES_VALUE_FLAGS = new Set(["entry", "config", "types-format", "format", "check-level"]);
@@ -233,9 +210,9 @@ function parseCliFlagValue(flag: string, value: string | boolean, arg: string): 
     case "fail-fast":
       return option({ failFast: isTrue });
     case "entry":
-      return option(stringValue === undefined ? {} : { entry: stringValue });
+      return option({ entry: stringValue });
     case "config":
-      return option(stringValue === undefined ? {} : { config: stringValue });
+      return option({ config: stringValue });
     case "cache":
       if (value === "false") return option({ cache: false });
       return option({ cache: stringValue ?? true });
@@ -243,28 +220,20 @@ function parseCliFlagValue(flag: string, value: string | boolean, arg: string): 
       if (value === "false") return option({ check: false });
       return option({ check: stringValue ?? true });
     case "types-format":
-      return option(
-        stringValue === undefined ? {} : { typesOptions: { format: unchecked<"class" | "component">(stringValue) } },
-      );
+      return option({ typesOptions: { format: unchecked<"class" | "component">(value) } });
     case "types-index-types":
       return option({ typesOptions: { indexTypes: isTrue } });
     case "format":
-      return option(stringValue === undefined ? {} : { format: unchecked<"text" | "json" | "github">(stringValue) });
+      return option({ format: unchecked<"text" | "json" | "github">(value) });
     case "check-level":
-      return option(
-        stringValue === undefined ? {} : { checkLevel: unchecked<"major" | "minor" | "patch">(stringValue) },
-      );
+      return option({ checkLevel: unchecked<"major" | "minor" | "patch">(value) });
     default:
       return { kind: "unknown", arg, suggestion: suggestFlag(flag) };
   }
 }
 
 export type CliParseResult =
-  | { kind: "options"; options: SveldRuntimeOptions }
-  | { kind: "help" }
-  | { kind: "version" }
-  | { kind: "unknown"; arg: string; suggestion?: string; positionalHint?: boolean }
-  | { kind: "usage-error"; message: string };
+  Exclude<CliFlagResult, { kind: "option" }> | { kind: "options"; options: SveldRuntimeOptions };
 
 export function parseCliOptions(argv: string[]): CliParseResult {
   let options: SveldRuntimeOptions = {};
@@ -386,7 +355,7 @@ export async function cli(process: NodeJS.Process) {
     console.error(
       `sveld: no entry point configured; using "${FALLBACK_ENTRY}". Set package.json#svelte (or pass --entry) to silence this.`,
     );
-    input = asSvelteEntryPoint(normalizeSeparators(FALLBACK_ENTRY));
+    input = FALLBACK_ENTRY;
   } else {
     return usageError(`sveld: ${resolution.message}`, "entry");
   }

@@ -1,14 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { type ComponentParseError, type GenerateBundleResult, generateBundle, toGenerateBundleOptions } from "./bundle";
-import {
-  bumpMeetsLevel,
-  type CheckLevel,
-  type CheckResult,
-  resolveCheckSnapshotFile,
-  runCheck,
-  writesCheckSnapshot,
-} from "./check";
+import { bumpMeetsLevel, type CheckResult, resolveCheckSnapshotFile, runCheck, writesCheckSnapshot } from "./check";
 import {
   failingDiagnostics,
   filterSpeculativeDiagnostics,
@@ -61,28 +54,6 @@ export interface SveldResult {
  * others exit `1`.
  */
 export type SveldFailure = "missing-snapshot" | "outdated-snapshot" | "parse-error" | "breaking-change" | "diagnostics";
-
-// Shared by the CLI and `sveld()`, so their codes can't drift. A missing
-// snapshot (unless this run writes it) exits `2`, since a mistyped path
-// mustn't pass; every other failure is a problem found, so `1`.
-function resolveExitCode(run: {
-  errors: readonly unknown[];
-  check?: CheckResult;
-  /** From {@link writesCheckSnapshot}. */
-  writesSnapshot?: boolean;
-  checkLevel?: CheckLevel;
-  diagnostics: SveldDiagnostic[];
-  strict?: boolean | "errors";
-}): { exitCode: 0 | 1 | 2; failures: SveldFailure[] } {
-  const failures: SveldFailure[] = [];
-  if (run.check && !run.check.snapshotExists && !run.writesSnapshot) failures.push("missing-snapshot");
-  if (run.check?.changes.some((change) => change.kind === "schema")) failures.push("outdated-snapshot");
-  if (run.errors.length > 0) failures.push("parse-error");
-  if (run.check && bumpMeetsLevel(run.check.bump, run.checkLevel ?? "major")) failures.push("breaking-change");
-  if (failingDiagnostics(run.diagnostics, run.strict).length > 0) failures.push("diagnostics");
-  const exitCode = failures.includes("missing-snapshot") ? 2 : failures.length > 0 ? 1 : 0;
-  return { exitCode, failures };
-}
 
 // With `check`, the committed snapshot is diffed first, since
 // `writeOutput` would overwrite it.
@@ -138,14 +109,17 @@ export function reportRun(
     }
   }
 
-  const { exitCode, failures } = resolveExitCode({
-    errors: result.errors,
-    check,
-    writesSnapshot: check ? writesCheckSnapshot(options, check.snapshotFile) : false,
-    checkLevel: options.checkLevel,
-    diagnostics,
-    strict: options.strict,
-  });
+  const failures: SveldFailure[] = [];
+  if (check && !check.snapshotExists && !writesCheckSnapshot(options, check.snapshotFile)) {
+    failures.push("missing-snapshot");
+  }
+  if (check?.changes.some((change) => change.kind === "schema")) failures.push("outdated-snapshot");
+  if (result.errors.length > 0) failures.push("parse-error");
+  if (check && bumpMeetsLevel(check.bump, options.checkLevel ?? "major")) failures.push("breaking-change");
+  if (failingDiagnostics(diagnostics, options.strict).length > 0) failures.push("diagnostics");
+  // A missing snapshot (unless this run writes it) exits `2`, since a
+  // mistyped path mustn't pass; every other failure is a problem found.
+  const exitCode = failures.includes("missing-snapshot") ? 2 : failures.length > 0 ? 1 : 0;
   return { diagnostics, exitCode, failures };
 }
 
