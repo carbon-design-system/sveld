@@ -1172,6 +1172,19 @@ describe("ComponentParser", () => {
     });
   });
 
+  test("reads the events of every dispatcher", () => {
+    const result = parse(`<script lang="ts">
+      import { createEventDispatcher } from "svelte";
+      const dispatch = createEventDispatcher<{ open: string }>();
+      const notify = createEventDispatcher();
+      dispatch("open", "a");
+      notify("close", 1);
+      local(dispatch);
+    </script>`);
+    expect(result.events.map(({ name }) => name)).toEqual(["close", "open"]);
+    expect(result.diagnostics).toMatchObject([{ kind: "dispatch-escapes", name: "dispatch" }]);
+  });
+
   describe("rest props spread through a local object", () => {
     const restPropsOf = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics).rest_props;
 

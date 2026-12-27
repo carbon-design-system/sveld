@@ -39,7 +39,6 @@ import { sourceForExpression, sourceRangeFromNode, sourceRangeFromOffsets } from
 import { buildPendingCrossFileCandidates, buildTypeScriptMetadata } from "./type-resolution";
 import { containsWord, escapeRegExp } from "./utils";
 import { importedBindingByName, importedCalleeBinding } from "./value-imports";
-import { resolveLocalVarJSDoc } from "./variable-jsdoc";
 
 const SURROUNDING_QUOTES_REGEX = /^["']|["']$/g;
 const CONSTRAINED_TYPE_PARAMETER_REGEX = /^([\w$]+)\s+extends\s/;
@@ -96,7 +95,6 @@ interface DispatchedEventNames {
 // A JSDoc `@event` only forwarded with `on:` becomes a forwarded
 // event. Returns the names actually dispatched.
 function resolveDispatchedEvents(ctx: ParserContext, walk: ComponentWalkResult): DispatchedEventNames {
-  const { dispatcherName, callees } = walk;
   const actuallyDispatchedEvents = new Set(walk.hostDispatches.map(({ name }) => name));
   // Dispatches whose name isn't a plain string: templates, and values sveld
   // can't read.
@@ -105,34 +103,30 @@ function resolveDispatchedEvents(ctx: ParserContext, walk: ComponentWalkResult):
 
   for (const hostDispatch of walk.hostDispatches) addHostDispatchedEvent(ctx, hostDispatch);
 
-  if (dispatcherName !== undefined) {
-    registerTypedDispatcherEvents(
-      ctx,
-      walk.dispatcherTypeArgument,
-      dispatcherName,
-      sourceRangeFromNode(ctx, walk.dispatcherDeclaratorNode),
-    );
+  for (const { typeArgument, jsdoc, declaratorNode } of walk.dispatchers) {
+    registerTypedDispatcherEvents(ctx, typeArgument, jsdoc?.type, sourceRangeFromNode(ctx, declaratorNode));
+  }
 
-    for (const callee of callees) {
-      if (callee.name !== dispatcherName || callee.arguments.length === 0) continue;
-      const eventNames: DispatchEventNames = { names: [], patterns: [], dynamic: false };
-      collectDispatchEventNames(callee.arguments[0], eventNames);
-      namePatterns.push(...eventNames.patterns);
-      dynamicName ||= eventNames.dynamic;
-      if (eventNames.names.length === 0) continue;
+  const dispatcherNames = new Set(walk.dispatchers.map(({ name }) => name));
+  for (const callee of walk.callees) {
+    if (!dispatcherNames.has(callee.name) || callee.arguments.length === 0) continue;
+    const eventNames: DispatchEventNames = { names: [], patterns: [], dynamic: false };
+    collectDispatchEventNames(callee.arguments[0], eventNames);
+    namePatterns.push(...eventNames.patterns);
+    dynamicName ||= eventNames.dynamic;
+    if (eventNames.names.length === 0) continue;
 
-      const detailArgument = callee.arguments[1];
-      const detail = dispatchDetailText(componentDetailTypeSource(ctx, callee.nestedBoundDetailNames), detailArgument);
+    const detailArgument = callee.arguments[1];
+    const detail = dispatchDetailText(componentDetailTypeSource(ctx, callee.nestedBoundDetailNames), detailArgument);
 
-      for (const name of eventNames.names) {
-        addDispatchedEvent(ctx, {
-          name,
-          detail,
-          has_argument: Boolean(detailArgument),
-          source: sourceRangeFromNode(ctx, callee.node),
-        });
-        actuallyDispatchedEvents.add(name);
-      }
+    for (const name of eventNames.names) {
+      addDispatchedEvent(ctx, {
+        name,
+        detail,
+        has_argument: Boolean(detailArgument),
+        source: sourceRangeFromNode(ctx, callee.node),
+      });
+      actuallyDispatchedEvents.add(name);
     }
   }
 
@@ -361,27 +355,44 @@ function replaceInvalidTypes(
   }
 }
 
+/** A call that passes a dispatcher to a function sveld can't read. */
+interface UnfollowableEscape {
+  call: CallExpression;
+  dispatcherName: string;
+}
+
 // Only an imported callee is queued, since `generateBundle` can read
 // its events (`resolve-dispatch-escapes.ts`); calls to any other callee
 // can't be followed, so they're returned.
-function queueDispatcherEscapes(ctx: ParserContext, walk: ComponentWalkResult): CallExpression[] {
-  const { dispatcherName } = walk;
-  const unfollowableEscapes: CallExpression[] = [];
-  if (dispatcherName === undefined) return unfollowableEscapes;
+function queueDispatcherEscapes(ctx: ParserContext, walk: ComponentWalkResult): UnfollowableEscape[] {
+  const unfollowableEscapes: UnfollowableEscape[] = [];
+  const jsdocByName = new Map(walk.dispatchers.map(({ name, jsdoc }) => [name, jsdoc]));
+  for (const [dispatcherName, jsdoc] of jsdocByName) {
+    unfollowableEscapes.push(...queueEscapesOf(ctx, walk, dispatcherName, jsdoc?.sveldIgnore));
+  }
+  return unfollowableEscapes;
+}
 
+function queueEscapesOf(
+  ctx: ParserContext,
+  walk: ComponentWalkResult,
+  dispatcherName: string,
+  sveldIgnore: string[] | undefined,
+): UnfollowableEscape[] {
+  const unfollowableEscapes: UnfollowableEscape[] = [];
   const escapes: Array<{ call: CallExpression; argumentIndex: number; property?: string }> = [];
   for (const call of walk.callsWithArguments) {
     const passed = findDispatcherArgument(call, dispatcherName);
     if (passed) escapes.push({ call, ...passed });
   }
   if (escapes.length > 0) {
-    recordSveldIgnore(ctx, "dispatch-escapes", dispatcherName, resolveLocalVarJSDoc(ctx, dispatcherName)?.sveldIgnore);
+    recordSveldIgnore(ctx, "dispatch-escapes", dispatcherName, sveldIgnore);
   }
   const ignored = isSveldIgnored(ctx, "dispatch-escapes", dispatcherName);
   for (const { call, argumentIndex, property } of escapes) {
     const importBinding = walk.locallyBoundCalls.has(call) ? undefined : importedCalleeBinding(ctx, call.callee);
     if (!importBinding) {
-      unfollowableEscapes.push(call);
+      unfollowableEscapes.push({ call, dispatcherName });
       continue;
     }
     const source = sourceRangeFromNode(ctx, call);
@@ -406,7 +417,7 @@ function queueDispatcherEscapes(ctx: ParserContext, walk: ComponentWalkResult): 
 function recordOrphanJsDocEvents(
   ctx: ParserContext,
   dispatchedEvents: DispatchedEventNames,
-  unfollowableEscapes: CallExpression[],
+  unfollowableEscapes: UnfollowableEscape[],
 ) {
   for (const [eventName, source] of ctx.jsDocEventSources) {
     if (dispatchedEvents.names.has(eventName) || dispatchedEvents.mayDispatch(eventName)) continue;
@@ -644,13 +655,12 @@ export function finalizeComponent(ctx: ParserContext, walk: ComponentWalkResult)
   recordOrphanJsDocEvents(ctx, dispatchedEvents, unfollowableEscapes);
   recordUnrenderedJsDocSlots(ctx);
 
-  const { dispatcherName } = walk;
-  for (const call of unfollowableEscapes) {
+  for (const { call, dispatcherName } of unfollowableEscapes) {
     const callee = sourceForExpression(ctx, call.callee) ?? "";
     recordDiagnostic(
       ctx,
       "dispatch-escapes",
-      dispatcherName ?? "",
+      dispatcherName,
       `\`${dispatcherName}\` is passed to \`${callee}\`, which sveld can't follow: it only reads a function imported from another module, by name, as its default export, or through a namespace import. Document the events dispatched there with @event tags.`,
       sourceRangeFromNode(ctx, call),
     );

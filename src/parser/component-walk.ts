@@ -44,6 +44,7 @@ import {
 } from "./slots";
 import { sourceAtPos, sourceRangeFromNode } from "./source-position";
 import { importedBindingByName } from "./value-imports";
+import { resolveLocalVarJSDoc } from "./variable-jsdoc";
 import { isTypeOnlySubtree, nodeTypeGuard } from "./walk";
 
 const COMPONENT_COMMENT_REGEX = /^@component/;
@@ -78,14 +79,21 @@ interface NamedCall {
   nestedBoundDetailNames: Set<string> | undefined;
 }
 
+/** A `const dispatch = createEventDispatcher()`. */
+interface Dispatcher {
+  name: string;
+  declaratorNode: unknown;
+  typeArgument: TSNode | undefined;
+  /** Read during the walk, while a dispatcher in a function is in scope. */
+  jsdoc: ReturnType<typeof resolveLocalVarJSDoc>;
+}
+
 /**
  * What the component walk collects for {@link finalizeComponent}, beyond
  * what it writes to `ctx`.
  */
 export interface ComponentWalkResult {
-  dispatcherName: string | undefined;
-  dispatcherDeclaratorNode: unknown;
-  dispatcherTypeArgument: TSNode | undefined;
+  dispatchers: Dispatcher[];
   /** Locals bound to `$host()`. */
   hostLocalNames: Set<string>;
   hostDispatches: HostDispatch[];
@@ -118,10 +126,13 @@ function enterCallExpression(
   if (calleeName === "createEventDispatcher") {
     const name = parentIdName(parent);
     if (name !== undefined) {
-      walk.dispatcherName = name;
-      walk.dispatcherDeclaratorNode = parent;
+      walk.dispatchers.push({
+        name,
+        declaratorNode: parent,
+        typeArgument: callExpr.typeArguments?.params?.[0],
+        jsdoc: resolveLocalVarJSDoc(ctx, name),
+      });
     }
-    walk.dispatcherTypeArgument = callExpr.typeArguments?.params?.[0];
   }
 
   if (calleeName === "$host") {
@@ -322,9 +333,7 @@ function recordBindDirective(
 
 export function walkComponent(ctx: ParserContext): ComponentWalkResult {
   const walk: ComponentWalkResult = {
-    dispatcherName: undefined,
-    dispatcherDeclaratorNode: undefined,
-    dispatcherTypeArgument: undefined,
+    dispatchers: [],
     hostLocalNames: new Set(),
     hostDispatches: [],
     callees: [],
