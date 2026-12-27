@@ -12,9 +12,11 @@ import { sourceAtPos } from "./source-position";
 import { compareText } from "./utils";
 import { nodeTypeGuard } from "./walk";
 
+const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
+
 // Only these type nodes have names `collectReferencedTypeDependencies`
 // reads off directly; it walks into any other node.
-const isTypeDependencyNode = nodeTypeGuard(["TSInterfaceDeclaration", "TSTypeReference"]);
+const isTypeDependencyNode = nodeTypeGuard(["TSInterfaceDeclaration", "TSTypeQuery", "TSTypeReference"]);
 
 export function getTypeReferenceName(typeName: EntityName): string {
   return typeName.type === "Identifier" ? typeName.name : typeName.right.name;
@@ -70,6 +72,9 @@ export function collectReferencedTypeDependencies(
           // Each `extends B<C>` clause names a type like a reference does.
           for (const { expression } of node.extends ?? []) collectReference(expression, undefined);
           return;
+        case "TSTypeQuery":
+          if (node.exprName.type !== "TSImportType") collectReference(node.exprName, undefined);
+          return;
         case "TSTypeReference":
           collectReference(node.typeName, node.typeArguments?.params);
           return SKIP;
@@ -85,11 +90,11 @@ function buildTypeImportStatements(ctx: ParserContext, referencedImportedTypes: 
   >();
 
   for (const importedType of Array.from(referencedImportedTypes).sort()) {
-    const valueBinding =
+    const namedBinding =
       ctx.valueImportBindingsByLocalName.get(importedType) ?? ctx.additionalImportedTypes.get(importedType);
-    const binding: TypeImportBinding | undefined =
-      ctx.typeImportBindingsByLocalName.get(importedType) ??
-      (valueBinding ? { ...valueBinding, specifierType: "named" } : undefined);
+    const binding: TypeImportBinding | undefined = namedBinding
+      ? { ...namedBinding, specifierType: "named" }
+      : ctx.typeImportBindingsByLocalName.get(importedType);
     if (!binding) continue;
 
     const group = groupedImports.get(binding.source) ?? { default: [], named: [], namespace: [] };
@@ -347,6 +352,31 @@ export function buildPendingCrossFileCandidates(ctx: ParserContext): PendingCros
   };
 }
 
+// Type names in the `generics` attribute exist only as raw text, not
+// in any AST `collectReferencedTypeDependencies` walks, so they're
+// matched here.
+function collectGenericsAttributeTypeDependencies(
+  ctx: ParserContext,
+  referencedImportedTypes: Set<string>,
+  referencedLocalTypes: Set<string>,
+) {
+  const value = ctx.scriptGenericsAttribute?.value;
+  if (!value) return;
+
+  for (const [name] of value.matchAll(IDENTIFIER_REGEX)) {
+    if (ctx.typeImportBindingsByLocalName.has(name) || ctx.valueImportBindingsByLocalName.has(name)) {
+      referencedImportedTypes.add(name);
+    }
+
+    if (referencedLocalTypes.has(name)) continue;
+    const localDeclaration = ctx.localTypeDeclarationsByName.get(name);
+    if (!localDeclaration) continue;
+
+    referencedLocalTypes.add(name);
+    collectReferencedTypeDependencies(ctx, localDeclaration.node, referencedImportedTypes, referencedLocalTypes);
+  }
+}
+
 export function buildTypeScriptMetadata(ctx: ParserContext): ParsedComponentTypeScriptMetadata | undefined {
   const referencedImportedTypes = new Set<string>();
   const referencedLocalTypes = new Set<string>();
@@ -354,6 +384,7 @@ export function buildTypeScriptMetadata(ctx: ParserContext): ParsedComponentType
     collectReferencedTypeDependencies(ctx, typeNode, referencedImportedTypes, referencedLocalTypes);
   }
   for (const name of ctx.additionalImportedTypes.keys()) referencedImportedTypes.add(name);
+  collectGenericsAttributeTypeDependencies(ctx, referencedImportedTypes, referencedLocalTypes);
 
   // A type the module script exports is part of the component's module API,
   // so it's emitted (exported) whether or not a prop references it.

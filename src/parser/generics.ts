@@ -1,10 +1,8 @@
 import type { ComponentGenerics } from "../model";
 import { splitTopLevel } from "../type-text";
 import type { ParserContext } from "./context";
-import { collectReferencedTypeDependencies } from "./type-resolution";
 
 const LEADING_IDENTIFIER_REGEX = /^[A-Za-z_$][\w$]*/;
-const IDENTIFIER_REGEX = /[A-Za-z_$][\w$]*/g;
 const LEADING_TYPE_PARAM_MODIFIERS_REGEX = /^(?:(?:const|in|out)\s+)+/;
 
 // Must give the same `[names, constraints]` tuple the
@@ -22,31 +20,6 @@ export function parseGenericsAttribute(value: string): ComponentGenerics {
   );
 
   return [names.join(", "), constraints.join(", ")];
-}
-
-// Type names in the `generics` attribute exist only as raw text, not
-// in any AST `collectReferencedTypeDependencies` walks, so they're
-// matched here.
-export function collectGenericsAttributeTypeDependencies(
-  ctx: ParserContext,
-  referencedImportedTypes: Set<string>,
-  referencedLocalTypes: Set<string>,
-) {
-  const value = ctx.scriptGenericsAttribute?.value;
-  if (!value) return;
-
-  for (const [name] of value.matchAll(IDENTIFIER_REGEX)) {
-    if (ctx.typeImportBindingsByLocalName.has(name)) {
-      referencedImportedTypes.add(name);
-    }
-
-    if (referencedLocalTypes.has(name)) continue;
-    const localDeclaration = ctx.localTypeDeclarationsByName.get(name);
-    if (!localDeclaration) continue;
-
-    referencedLocalTypes.add(name);
-    collectReferencedTypeDependencies(ctx, localDeclaration.node, referencedImportedTypes, referencedLocalTypes);
-  }
 }
 
 export function accumulateGeneric(ctx: ParserContext, name: string, constraint: string): void {

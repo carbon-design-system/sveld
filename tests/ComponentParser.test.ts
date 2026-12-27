@@ -1133,6 +1133,27 @@ describe("ComponentParser", () => {
       </script>`);
       expect(local?.localTypeDeclarations).toHaveLength(2);
     });
+
+    test.each([
+      ['import Item from "./item";', "Item", 'import type Item from "./item";'],
+      ['import * as items from "./item";', "items.Item", 'import type * as items from "./item";'],
+      ['import Item from "./item";', "typeof Item", 'import type Item from "./item";'],
+      ['import { kind } from "./item";', "typeof kind", 'import type { kind } from "./item";'],
+    ])("a value import used as a type: %s as %s", (statement, type, expected) => {
+      const result = metadata(`<script lang="ts">
+        ${statement}
+        export let item: ${type};
+      </script>`);
+      expect(result?.typeImportStatements).toEqual([expected]);
+    });
+
+    test("a value import named in the `generics` attribute", () => {
+      const result = metadata(`<script lang="ts" generics="T extends Item">
+        import { Item } from "./item";
+        export let item: T;
+      </script>`);
+      expect(result?.typeImportStatements).toEqual(['import type { Item } from "./item";']);
+    });
   });
 
   describe("rest props spread through a local object", () => {
