@@ -116,6 +116,30 @@ describe("PathAliases", () => {
     expect(componentResult).toBe("./src/components/Button.svelte");
   });
 
+  test("resolves inherited paths from the config that lists them", () => {
+    setupTestDir({
+      ".svelte-kit/tsconfig.json": { compilerOptions: { paths: { "$lib/*": ["../src/lib/*"] } } },
+      "tsconfig.json": {
+        extends: "./.svelte-kit/tsconfig.json",
+        compilerOptions: { paths: { "@ui/*": ["./src/ui/*"] } },
+      },
+    });
+
+    expect(aliases.relative("$lib/Button.svelte", TEST_DIR)).toBe("./src/lib/Button.svelte");
+    expect(aliases.relative("@ui/Button.svelte", TEST_DIR)).toBe("./src/ui/Button.svelte");
+  });
+
+  test("resolves inherited paths from `baseUrl`, wherever it's set", () => {
+    setupTestDir({
+      "config/base.json": config({ "$lib/*": ["lib/*"] }, "../src"),
+      "tsconfig.json": { extends: "./config/base.json" },
+      "app/tsconfig.json": { extends: "../config/base.json", compilerOptions: { baseUrl: "." } },
+    });
+
+    expect(aliases.absolute("$lib/Button.svelte", TEST_DIR)).toBe(join(TEST_DIR, "src/lib/Button.svelte"));
+    expect(aliases.absolute("$lib/Button.svelte", join(TEST_DIR, "app"))).toBe(join(TEST_DIR, "app/lib/Button.svelte"));
+  });
+
   test("finds tsconfig in parent directory", () => {
     setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
