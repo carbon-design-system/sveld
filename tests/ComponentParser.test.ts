@@ -475,6 +475,15 @@ describe("ComponentParser", () => {
     expect(result[PARSED_COMPONENT_TYPE_SCRIPT_METADATA]?.typeImportStatements).toHaveLength(2);
   });
 
+  test("reads any literal description of a Symbol context key", () => {
+    const result = parse(`<script>
+      import { setContext } from "svelte";
+      const KEY = Symbol(1);
+      setContext(KEY, { a: 1 });
+    </script>`);
+    expect(result.contexts?.[0].key).toBe("1");
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
