@@ -194,14 +194,38 @@ function findStringClose(raw: string, open: number): number {
   return at;
 }
 
-// Points at the closing `/`, or -1. `/*/` counts as closed, since the
-// `*` of `/*` is reused.
-function findBlockCommentClose(raw: string, open: number): number {
+// Points at the comment's last character, at `open` when that `/` starts
+// no comment, or -1 when a block comment never closes. `/*/` counts as
+// closed, since the `*` of `/*` is reused.
+function findCommentClose(raw: string, open: number): number {
+  const next = raw.charCodeAt(open + 1);
+  if (next === CH_SLASH) {
+    const newline = raw.indexOf("\n", open);
+    return (newline === -1 ? raw.length : newline) - 1;
+  }
+  if (next !== CH_STAR) return open;
   const at = raw.indexOf("*/", open + 1);
   return at === -1 ? -1 : at + 1;
 }
 
-// Braces in strings and block comments never count.
+// The first `//` outside strings and block comments, or `to`.
+function findLineComment(raw: string, from: number, to: number): number {
+  for (let i = from; i < to; i++) {
+    const c = raw.charCodeAt(i);
+    let close = i;
+    if (c === CH_SLASH) {
+      if (raw.charCodeAt(i + 1) === CH_SLASH) return i;
+      close = findCommentClose(raw, i);
+    } else if (c === CH_DOUBLE_QUOTE || c === CH_SINGLE_QUOTE || c === CH_BACKTICK) {
+      close = findStringClose(raw, i);
+    }
+    if (close === -1) break;
+    i = close;
+  }
+  return to;
+}
+
+// Braces in strings and comments never count.
 // perf: one pass, since a per-`{` scan re-walks nested blocks per
 // level; a sparse Map beats a `raw.length`-sized table that must be
 // allocated on every call.
@@ -218,11 +242,9 @@ function computeBraceMatches(raw: string): Map<number, number> {
     const c = raw.charCodeAt(i);
 
     if (c === CH_SLASH) {
-      if (raw.charCodeAt(i + 1) === CH_STAR) {
-        const close = findBlockCommentClose(raw, i);
-        if (close === -1) break;
-        i = close;
-      }
+      const close = findCommentClose(raw, i);
+      if (close === -1) break;
+      i = close;
     } else if (c === CH_DOUBLE_QUOTE || c === CH_SINGLE_QUOTE || c === CH_BACKTICK) {
       const close = findStringClose(raw, i);
       if (close === -1) break;
@@ -265,12 +287,20 @@ function isTrimmedWhitespace(code: number): boolean {
   );
 }
 
+// A `//` comment after a member stays on that member's line.
+function startsWithLineComment(raw: string, from: number): boolean {
+  let i = from;
+  while (raw.charCodeAt(i) === CH_SPACE || raw.charCodeAt(i) === CH_TAB) i++;
+  return raw.startsWith("//", i);
+}
+
 // Never breaks inside strings or comments.
 // perf: takes `raw[from, to)` so nested blocks recurse without slicing.
 function expandRange(raw: string, from: number, to: number, matches: Map<number, number>): string {
   const out: string[] = [];
   const scan = STATEMENT_SCAN_REGEX;
   let runStart = from;
+  let lineCommentEnd = -1;
   let i = from;
 
   while (i < to) {
@@ -281,12 +311,10 @@ function expandRange(raw: string, from: number, to: number, matches: Map<number,
     const c = raw.charCodeAt(i);
 
     if (c === CH_SLASH) {
-      if (raw.charCodeAt(i + 1) === CH_STAR) {
-        const close = findBlockCommentClose(raw, i);
-        if (close === -1) break;
-        i = close;
-      }
-      i++;
+      const close = findCommentClose(raw, i);
+      if (close === -1) break;
+      if (raw.charCodeAt(i + 1) === CH_SLASH) lineCommentEnd = close + 1;
+      i = close + 1;
       continue;
     }
 
@@ -321,6 +349,7 @@ function expandRange(raw: string, from: number, to: number, matches: Map<number,
       if (
         !nextIsNewline &&
         !content.includes("/*") &&
+        !(content.includes("//") && findLineComment(raw, contentStart, closeIndex) < closeIndex) &&
         !hasMultipleFlatStatements(content) &&
         !endsWithInterfaceHeader(out)
       ) {
@@ -365,11 +394,11 @@ function expandRange(raw: string, from: number, to: number, matches: Map<number,
     }
 
     // c === CH_SEMICOLON. Templates sometimes leave blank lines before it;
-    // attach it.
+    // attach it, unless that would pull it into a `//` comment.
     if (runStart < i) out.push(raw.slice(runStart, i));
-    popTrailingWhitespace(out);
+    if (lineCommentEnd === -1 || !isBlankRange(raw, lineCommentEnd, i)) popTrailingWhitespace(out);
     out.push(";");
-    if (raw.charCodeAt(i + 1) !== CH_LF) out.push("\n");
+    if (raw.charCodeAt(i + 1) !== CH_LF && !startsWithLineComment(raw, i + 1)) out.push("\n");
     i++;
     runStart = i;
   }
@@ -433,8 +462,7 @@ function continuesExpression(text: string, at: number, end: number): boolean {
   return c === CH_DOT && at + 1 < end && text.charCodeAt(at + 1) !== CH_DOT;
 }
 
-// Block comments don't count toward depth, since `{@link Foo}` must not
-// move it.
+// Comments don't count toward depth, since `{@link Foo}` must not move it.
 // perf: indent and content stay in separate arrays until the final
 // join, because concatenating per line left ropes that the next
 // `charCodeAt` had to flatten, costing more than the reindent itself.
@@ -448,6 +476,7 @@ function reindentAndTidy(text: string): string {
   let inBlockComment = false;
   let commentIndent = 0;
   let lineStart = 0;
+  let nextSlashes = text.indexOf("//");
 
   while (lineStart <= length) {
     let lineEnd = text.indexOf("\n", lineStart);
@@ -510,7 +539,9 @@ function reindentAndTidy(text: string): string {
     // Single-line `/** ... */` comments never change depth.
     if (hasDocClose) continue;
 
-    depth = scanTypeText(text, undefined, start, end, depth);
+    if (nextSlashes !== -1 && nextSlashes < start) nextSlashes = text.indexOf("//", start);
+    const codeEnd = nextSlashes !== -1 && nextSlashes < end ? findLineComment(text, start, end) : end;
+    depth = scanTypeText(text, undefined, start, codeEnd, depth);
   }
 
   let count = outContent.length;

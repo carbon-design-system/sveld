@@ -20,6 +20,21 @@ describe("formatGeneratedTypeScript", () => {
     );
   });
 
+  test("keeps a `//` comment whole, whatever it holds", () => {
+    const raw =
+      "interface Item {\n  id: string; // the key; must be unique\n  n: { c: number }; // don't {\n  m: 1;\n}\ntype U = 1 // one\n;\ntype B = { x: 1; y: 2 };";
+    expect(formatGeneratedTypeScript(raw)).toBe(
+      "interface Item {\n  id: string; // the key; must be unique\n  n: { c: number }; // don't {\n  m: 1;\n}\ntype U = 1 // one\n;\ntype B = {\n  x: 1;\n  y: 2\n};\n",
+    );
+  });
+
+  test("never collapses a block onto the line of its `//` comment", () => {
+    expect(formatGeneratedTypeScript("type A = { a: string, // closes } here\n};")).toBe(
+      "type A = {\n  a: string, // closes } here\n};\n",
+    );
+    expect(formatGeneratedTypeScript('type B = { href: "https://x" };')).toBe('type B = { href: "https://x" };\n');
+  });
+
   test("copies an unterminated string literal through untouched", () => {
     const raw = 'type A = { a: "oops; b: string };';
     expect(formatGeneratedTypeScript(raw)).toBe(`${raw}\n`);
