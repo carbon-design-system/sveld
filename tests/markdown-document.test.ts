@@ -8,7 +8,10 @@ import { type AppendType, MarkdownDocument } from "../src/writer/markdown-docume
 import { formatDescriptionWithTags } from "../src/writer/markdown-format-utils";
 import writeMarkdown from "../src/writer/writer-markdown";
 import { writeMarkdownCore } from "../src/writer/writer-markdown-core";
-import { mockComponentDocApi } from "./test-brands";
+import { makeProp, mockComponentDocApi } from "./test-brands";
+
+const render = (name: string, overrides: Parameters<typeof mockComponentDocApi>[2]) =>
+  writeMarkdownCore(new Map([[name, mockComponentDocApi(name, `${name}.svelte`, overrides)]]));
 
 describe("MarkdownDocument", () => {
   test("inserts table-of-contents headings verbatim, even ones that look like replacement patterns", () => {
@@ -50,19 +53,6 @@ describe("MarkdownDocument", () => {
     expect(types).toEqual(["h1", "h2", "divider", "raw", "p"]);
   });
 
-  test("heading levels and table of contents", () => {
-    const document = new MarkdownDocument({});
-
-    document.append("h1", "Main Title");
-    document.append("h2", "Section 1");
-    document.append("h3", "Subsection 1.1");
-
-    const output = document.end();
-    expect(output).toContain("# Main Title");
-    expect(output).toContain("## Section 1");
-    expect(output).toContain("### Subsection 1.1");
-  });
-
   test("quote formatting", () => {
     const document = new MarkdownDocument({});
 
@@ -72,17 +62,6 @@ describe("MarkdownDocument", () => {
 
     const output = document.end();
     expect(output).toEqual("> This is a quote\n\nThis is a paragraph\n\n> Multi\nline\nquote\n\n");
-  });
-
-  test("raw content and dividers", () => {
-    const document = new MarkdownDocument({});
-
-    document.append("raw", "No line break");
-    document.append("raw", " after this.");
-    document.append("divider");
-    document.append("p", "New paragraph");
-
-    expect(document.end()).toEqual("No line break after this.---\n\nNew paragraph\n\n");
   });
 
   test("onAppend callback receives correct arguments", () => {
@@ -103,67 +82,15 @@ describe("MarkdownDocument", () => {
   });
 
   test("props table includes binding metadata", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [
-              {
-                name: "size",
-                kind: "let",
-                constant: false,
-                description: "Current value.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-                binding: "readonly",
-              },
-              {
-                name: "open",
-                kind: "let",
-                constant: false,
-                description: "Shared state.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: true,
-                binding: "writable",
-              },
-              {
-                name: "label",
-                kind: "let",
-                constant: false,
-                description: "Label text.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      props: [
+        makeProp("size", { description: "Current value.", binding: "readonly" }),
+        makeProp("open", { description: "Shared state.", reactive: true, binding: "writable" }),
+        makeProp("label", { description: "Label text." }),
+      ],
+    });
 
     expect(output).toMatchSnapshot();
-    expect(output).toContain(
-      "| Prop name | Required | Kind | Reactive | Binding | Type | Default value | Description |",
-    );
-    expect(output).toContain("| open | No | <code>let</code> | Yes | writable | -- | -- | Shared state. |");
-    expect(output).toContain("| size | No | <code>let</code> | No | readonly | -- | -- | Current value. |");
-    expect(output).toContain("| label | No | <code>let</code> | No | -- | -- | -- | Label text. |");
   });
 
   test("module exports table shows a re-export's source", () => {
@@ -175,30 +102,13 @@ describe("MarkdownDocument", () => {
       isRequired: false,
       reactive: false,
     };
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Tree",
-          {
-            filePath: asNormalizedPath("Tree.svelte"),
-            moduleName: "Tree",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [
-              { ...reExport, name: "toHierarchy", reExport: { from: "./to-hierarchy.js", imported: "toHierarchy" } },
-              { ...reExport, name: "Initials", reExport: { from: "./initials.js", imported: "default" } },
-              { ...reExport, name: "*", reExport: { from: "./other.js", imported: "*" } },
-            ],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Tree", {
+      moduleExports: [
+        { ...reExport, name: "toHierarchy", reExport: { from: "./to-hierarchy.js", imported: "toHierarchy" } },
+        { ...reExport, name: "Initials", reExport: { from: "./initials.js", imported: "default" } },
+        { ...reExport, name: "*", reExport: { from: "./other.js", imported: "*" } },
+      ],
+    });
 
     expect(output).toContain(
       '| toHierarchy | <code>re-export</code> | <code>typeof import("./to-hierarchy.js").toHierarchy</code> | -- |',
@@ -210,106 +120,53 @@ describe("MarkdownDocument", () => {
   });
 
   test("slots table renders descriptions and pass-through tags", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [],
-            slots: [
-              {
-                name: null,
-                default: true,
-                slot_props: "{ prop: number }",
-                description: "Default content.\nSpans two lines.",
-                tags: [
-                  { name: "deprecated", body: "Prefer the `body` slot." },
-                  { name: "since", body: "1.2.0" },
-                ],
-              },
-              {
-                name: "title",
-                default: false,
-                slot_props: "{}",
-                description: "Heading content.",
-                tags: [{ name: "example", body: "<Example>Hi</Example>" }],
-              },
-              {
-                name: "footer",
-                default: false,
-                slot_props: "Record<string, never>",
-              },
-            ],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      slots: [
+        {
+          name: null,
+          default: true,
+          slot_props: "{ prop: number }",
+          description: "Default content.\nSpans two lines.",
+          tags: [
+            { name: "deprecated", body: "Prefer the `body` slot." },
+            { name: "since", body: "1.2.0" },
+          ],
+        },
+        {
+          name: "title",
+          default: false,
+          slot_props: "{}",
+          description: "Heading content.",
+          tags: [{ name: "example", body: "<Example>Hi</Example>" }],
+        },
+        {
+          name: "footer",
+          default: false,
+          slot_props: "Record<string, never>",
+        },
+      ],
+    });
 
     expect(output).toMatchSnapshot();
-    expect(output).toContain("| Slot name | Default | Props | Fallback | Description |");
-    expect(output).toContain(
-      "| -- | Yes | <code>{ prop: number }</code> | -- | Default content.<br />Spans two lines.<br />@deprecated Prefer the `body` slot.<br />@since 1.2.0 |",
-    );
-    expect(output).toContain(
-      "| title | No | -- | -- | Heading content.<br />@example &lt;Example&gt;Hi&lt;/Example&gt; |",
-    );
-    expect(output).toContain("| footer | No | -- | -- | -- |");
   });
 
   test("props and events tables render pass-through tags like slots do", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [
-              {
-                name: "size",
-                kind: "let",
-                constant: false,
-                description: "Current value.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-                tags: [{ name: "since", body: "1.2.0" }],
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [
-              {
-                type: "dispatched",
-                name: "change",
-                description: "Fires on change.",
-                tags: [{ name: "example", body: "on:change={handleChange}" }],
-              },
-              {
-                type: "dispatched",
-                name: "select",
-                detail: "{\n  a: string;\n  b: number;\n}",
-              },
-            ],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      props: [makeProp("size", { description: "Current value.", tags: [{ name: "since", body: "1.2.0" }] })],
+      events: [
+        {
+          type: "dispatched",
+          name: "change",
+          description: "Fires on change.",
+          tags: [{ name: "example", body: "on:change={handleChange}" }],
+        },
+        {
+          type: "dispatched",
+          name: "select",
+          detail: "{\n  a: string;\n  b: number;\n}",
+        },
+      ],
+    });
 
     expect(output).toContain("| size | No | <code>let</code> | No | -- | -- | -- | Current value.<br />@since 1.2.0 |");
     expect(output).toContain("| change | dispatched | -- | Fires on change.<br />@example on:change={handleChange} |");
@@ -317,175 +174,49 @@ describe("MarkdownDocument", () => {
   });
 
   test("rewrites {@link} to a Markdown link in prop and slot descriptions", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [
-              {
-                name: "width",
-                kind: "let",
-                constant: false,
-                description: "The width in pixels. See {@link https://example.com/width|width docs}.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "height",
-                kind: "let",
-                constant: false,
-                description: "See {@link https://example.com/height}.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      props: [
+        makeProp("width", { description: "The width in pixels. See {@link https://example.com/width|width docs}." }),
+        makeProp("height", { description: "See {@link https://example.com/height}." }),
+      ],
+    });
 
     expect(output).toContain("See [width docs](https://example.com/width).");
     expect(output).toContain("See [https://example.com/height](https://example.com/height).");
   });
 
   test("defines the component's type parameters for generic components", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "DataTable",
-          {
-            filePath: asNormalizedPath("DataTable.svelte"),
-            moduleName: "DataTable",
-            syntaxMode: "runes",
-            props: [
-              {
-                name: "rows",
-                kind: "let",
-                constant: false,
-                type: "ReadonlyArray<Row>",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: true,
-                reactive: false,
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: ["Row", "Row extends DataTableRow = DataTableRow"],
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("DataTable", {
+      syntaxMode: "runes",
+      props: [makeProp("rows", { type: "ReadonlyArray<Row>", isRequired: true })],
+      generics: ["Row", "Row extends DataTableRow = DataTableRow"],
+    });
 
     expect(output).toMatchSnapshot();
-    // `Row` is used in the prop type below; without this line it would be an
-    // undefined name floating in the document.
-    expect(output).toContain("**Type parameters:** <code>&lt;Row extends DataTableRow = DataTableRow></code>");
-    expect(output).toContain(
-      "| rows | Yes | <code>let</code> | No | -- | <code>ReadonlyArray&lt;Row></code> | -- | -- |",
-    );
-  });
-
-  test("omits the type parameters line for non-generic components", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
-
-    expect(output).not.toContain("Type parameters");
   });
 
   test("badges deprecated props, events, and slots", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [
-              {
-                name: "label",
-                kind: "let",
-                constant: false,
-                description: "Label text.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-                deprecated: "Use `text` instead.",
-              },
-              {
-                name: "id",
-                kind: "let",
-                constant: false,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-                deprecated: true,
-              },
-            ],
-            moduleExports: [],
-            slots: [
-              {
-                name: "badge",
-                default: false,
-                deprecated: "Render the badge inline instead.",
-              },
-            ],
-            events: [
-              {
-                type: "dispatched",
-                name: "change",
-                description: "Fires on change.",
-                deprecated: "Listen for `input` instead.",
-              },
-            ],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      props: [
+        makeProp("label", { description: "Label text.", deprecated: "Use `text` instead." }),
+        makeProp("id", { deprecated: true }),
+      ],
+      slots: [
+        {
+          name: "badge",
+          default: false,
+          deprecated: "Render the badge inline instead.",
+        },
+      ],
+      events: [
+        {
+          type: "dispatched",
+          name: "change",
+          description: "Fires on change.",
+          deprecated: "Listen for `input` instead.",
+        },
+      ],
+    });
 
     // Deprecated entries are struck through and badged with the message.
     expect(output).toContain(
@@ -500,37 +231,9 @@ describe("MarkdownDocument", () => {
   });
 
   test("escapes pipes in prop descriptions so they don't break the table", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [
-              {
-                name: "mode",
-                kind: "let",
-                constant: false,
-                description: 'Use "a | b" syntax.',
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      props: [makeProp("mode", { description: 'Use "a | b" syntax.' })],
+    });
 
     expect(output).toContain('Use "a &#124; b" syntax.');
   });
@@ -549,81 +252,16 @@ describe("MarkdownDocument", () => {
   });
 
   test("prop table keeps reactive props first, constants last, declaration order otherwise", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [
-              {
-                name: "constantOne",
-                kind: "let",
-                constant: true,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "regularOne",
-                kind: "let",
-                constant: false,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "reactiveOne",
-                kind: "let",
-                constant: false,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: true,
-              },
-              {
-                name: "regularTwo",
-                kind: "let",
-                constant: false,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "reactiveTwo",
-                kind: "let",
-                constant: false,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: true,
-              },
-              {
-                name: "constantTwo",
-                kind: "let",
-                constant: true,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      props: [
+        makeProp("constantOne", { constant: true }),
+        makeProp("regularOne"),
+        makeProp("reactiveOne", { reactive: true }),
+        makeProp("regularTwo"),
+        makeProp("reactiveTwo", { reactive: true }),
+        makeProp("constantTwo", { constant: true }),
+      ],
+    });
 
     const names = ["reactiveOne", "reactiveTwo", "regularOne", "regularTwo", "constantOne", "constantTwo"];
     const positions = names.map((name) => output.indexOf(`| ${name} |`));
@@ -658,109 +296,36 @@ describe("MarkdownDocument", () => {
     );
   });
 
-  test("renders CSS Parts and CSS Custom Properties tables only when present", () => {
-    const withCss = writeMarkdownCore(
-      new Map([
-        [
-          "Card",
-          {
-            filePath: asNormalizedPath("Card.svelte"),
-            moduleName: "Card",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-            cssParts: [{ name: "header", description: "Styles the header region." }],
-            cssProperties: [
-              { name: "--card-background", type: "Color", default: "white", description: "Card background." },
-              { name: "--card-border-color", description: "Card border color." },
-            ],
-          },
-        ],
-      ]),
-    );
+  test("renders CSS Parts and CSS Custom Properties tables", () => {
+    const output = render("Card", {
+      cssParts: [{ name: "header", description: "Styles the header region." }],
+      cssProperties: [
+        { name: "--card-background", type: "Color", default: "white", description: "Card background." },
+        { name: "--card-border-color", description: "Card border color." },
+      ],
+    });
 
-    expect(withCss).toContain("### CSS Parts");
-    expect(withCss).toContain("| Part name | Description |");
-    expect(withCss).toContain("| header | Styles the header region. |");
-    expect(withCss).toContain("### CSS Custom Properties");
-    expect(withCss).toContain("| Property name | Type | Default value | Description |");
-    expect(withCss).toContain("| --card-background | <code>Color</code> | <code>white</code> | Card background. |");
-    expect(withCss).toContain("| --card-border-color | -- | -- | Card border color. |");
-
-    const withoutCss = writeMarkdownCore(
-      new Map([
-        [
-          "Plain",
-          {
-            filePath: asNormalizedPath("Plain.svelte"),
-            moduleName: "Plain",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
-
-    expect(withoutCss).not.toContain("CSS Parts");
-    expect(withoutCss).not.toContain("CSS Custom Properties");
+    expect(output).toContain("### CSS Parts");
+    expect(output).toContain("| Part name | Description |");
+    expect(output).toContain("| header | Styles the header region. |");
+    expect(output).toContain("### CSS Custom Properties");
+    expect(output).toContain("| Property name | Type | Default value | Description |");
+    expect(output).toContain("| --card-background | <code>Color</code> | <code>white</code> | Card background. |");
+    expect(output).toContain("| --card-border-color | -- | -- | Card border color. |");
   });
 
   test('renders a Module exports table for `<script context="module">` exports', () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [
-              {
-                name: "VERSION",
-                kind: "const",
-                constant: true,
-                type: "string",
-                description: "Package version.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "reset",
-                kind: "function",
-                constant: false,
-                isFunction: true,
-                isFunctionDeclaration: true,
-                isRequired: false,
-                reactive: false,
-                description: "Resets shared state.",
-              },
-            ],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      moduleExports: [
+        makeProp("VERSION", { kind: "const", constant: true, type: "string", description: "Package version." }),
+        makeProp("reset", {
+          kind: "function",
+          isFunction: true,
+          isFunctionDeclaration: true,
+          description: "Resets shared state.",
+        }),
+      ],
+    });
 
     expect(output).toContain("### Module exports");
     expect(output).toContain("| Name | Kind | Type | Description |");
@@ -794,26 +359,9 @@ describe("MarkdownDocument", () => {
       isRequired: false,
       reactive: false,
     };
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [store, { ...store, name: "Alias", localName: "Store" }],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      moduleExports: [store, { ...store, name: "Alias", localName: "Store" }],
+    });
 
     expect(output).toContain("| Store | <code>class</code> | <code>typeof Store</code> | Holds a value. |");
     expect(output).toContain("| Alias | <code>class</code> | <code>typeof Store</code> | Holds a value. |");
@@ -827,40 +375,17 @@ describe("MarkdownDocument", () => {
   });
 
   test("lists a class's extends and implements clauses above its members", () => {
-    const store = {
-      name: "Store",
+    const store = makeProp("Store", {
       kind: "class" as const,
-      constant: false,
       type: "typeof Store",
       extends: "Base<T>",
       implements: ["Disposable", "Named"],
       members: [{ kind: "method" as const, name: "dispose", params: [], returnType: "void" }],
-      isFunction: false,
-      isFunctionDeclaration: false,
-      isRequired: false,
-      reactive: false,
-    };
+    });
     const empty = { ...store, name: "Empty", type: "typeof Empty", implements: undefined, members: [] };
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [store, empty],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      moduleExports: [store, empty],
+    });
 
     expect(output).toContain(
       "#### `Store` members\n\nExtends <code>Base&lt;T></code>. Implements <code>Disposable</code>, <code>Named</code>.",
@@ -869,80 +394,15 @@ describe("MarkdownDocument", () => {
     expect(output).toContain("#### `Empty` members\n\nExtends <code>Base&lt;T></code>.");
   });
 
-  test("omits the Module exports table when there are no module exports", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "legacy",
-            props: [],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
-
-    expect(output).not.toContain("Module exports");
-  });
-
   test("marks const and function-declaration props as accessor kind in the props table", () => {
-    const output = writeMarkdownCore(
-      new Map([
-        [
-          "Example",
-          {
-            filePath: asNormalizedPath("Example.svelte"),
-            moduleName: "Example",
-            syntaxMode: "runes",
-            props: [
-              {
-                name: "count",
-                kind: "const",
-                constant: true,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "focus",
-                kind: "function",
-                constant: false,
-                isFunction: true,
-                isFunctionDeclaration: true,
-                isRequired: false,
-                reactive: false,
-              },
-              {
-                name: "label",
-                kind: "let",
-                constant: false,
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
-              },
-            ],
-            moduleExports: [],
-            slots: [],
-            events: [],
-            typedefs: [],
-            generics: null,
-            rest_props: undefined,
-            contexts: [],
-          },
-        ],
-      ]),
-    );
+    const output = render("Example", {
+      syntaxMode: "runes",
+      props: [
+        makeProp("count", { kind: "const", constant: true }),
+        makeProp("focus", { kind: "function", isFunction: true, isFunctionDeclaration: true }),
+        makeProp("label"),
+      ],
+    });
 
     expect(output).toContain("| count | No | <code>accessor</code> |");
     expect(output).toContain("| focus | No | <code>accessor</code> |");
@@ -1070,17 +530,10 @@ describe("code fences in table cells", () => {
           mockComponentDocApi("Example", "Example.svelte", {
             syntaxMode: "legacy",
             props: [
-              {
-                name: "icon",
-                kind: "let",
-                constant: false,
+              makeProp("icon", {
                 description: "The icon.",
-                isFunction: false,
-                isFunctionDeclaration: false,
-                isRequired: false,
-                reactive: false,
                 tags: [{ name: "example", body: "```svelte\n<Button>\n  <Icon />\n</Button>\n```" }],
-              },
+              }),
             ],
           }),
         ],

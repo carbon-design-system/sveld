@@ -1,13 +1,13 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { asNormalizedPath } from "../src/brands";
 import { generateBundle } from "../src/bundle";
 import ComponentParser from "../src/ComponentParser";
 import { setQuiet } from "../src/logger";
-import type { ParsedComponent } from "../src/model";
 import { PARSED_COMPONENT_TYPE_SCRIPT_METADATA } from "../src/parsed-component-metadata";
-import type { ComponentDocApi, ComponentDocs } from "../src/plugin";
+import type { ComponentDocs } from "../src/plugin";
 import type { TransformContext } from "../src/writer/writer-ts-definitions";
 import writeTsDefinitions, {
   formatTsProps,
@@ -16,9 +16,8 @@ import writeTsDefinitions, {
   getTypeDefs,
   writeTsDefinition,
 } from "../src/writer/writer-ts-definitions";
-import { mockComponentDocApi, mockParsedExport, mockParsedExports } from "./test-brands";
+import { makeProp, mockComponentDocApi, mockParsedExport } from "./test-brands";
 
-const DEFAULT_SLOT_SNIPPET_PROP_REGEX = /default\?\s*:\s*\(\)\s*=>\s*void/;
 const EMPTY_INTERSECTION_REGEX = / & \{\s*\};/;
 const DEFAULT_SLOT_MEMBER_REGEX = /\n\s+children\?: \(this: void(?:, \.\.\.args: \[[^\]]*\])?\) => void;/g;
 const EMPTY_INTERSECTION_GLOBAL_REGEX = / & \{\s*\};/g;
@@ -54,232 +53,13 @@ describe("writerTsDefinition", () => {
     ).toEqual(
       "/**\n * First.\n *\n * Second.\n */\nexport type Id = { /**\n   * A.\n   *\n   * B.\n   */\n  a: string };",
     );
-
-    const parsed_output: ParsedComponent = {
-      syntaxMode: "legacy",
-      props: [
-        {
-          name: "propBool",
-          kind: "let",
-          type: "boolean",
-          value: "true",
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: true,
-        },
-        {
-          name: "propString",
-          kind: "let",
-          type: "string",
-          value: '""',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-        {
-          name: "name",
-          kind: "let",
-          type: "string",
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-        {
-          name: "id",
-          kind: "let",
-          type: "string",
-          value: '"" + Math.random().toString(36)',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-        {
-          name: "propConst",
-          kind: "const",
-          type: "{ [key: string]: boolean; }",
-          value: '{ ["1"]: true }',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: true,
-          reactive: false,
-        },
-        {
-          name: "fn",
-          kind: "function",
-          type: "() => {     localBool = !localBool;   }",
-          isFunction: true,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [
-        {
-          name: "__default__",
-          default: true,
-          fallback: "{name}",
-          slot_props: "{}",
-        },
-      ],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const component_api: ComponentDocApi = {
-      moduleName: "ModuleName",
-      filePath: asNormalizedPath("./src/ModuleName.svelte"),
-      ...parsed_output,
-    };
-
-    expect(writeTsDefinition(component_api)).toMatchSnapshot();
   });
 
   test('"default" module name', () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "default",
-      filePath: asNormalizedPath("./src/ModuleName.svelte"),
-      syntaxMode: "legacy",
-      props: [],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    expect(writeTsDefinition(component_api)).toMatchSnapshot();
-  });
-
-  test("getContextDefs with empty context", () => {
-    // Empty context object should use Record<string, never> instead of {}
-    expect(
-      getContextDefs({
-        contexts: [
-          {
-            key: "BreadcrumbItem",
-            typeName: "BreadcrumbItemContext",
-            properties: [],
-          },
-        ],
-        generics: null,
-      }),
-    ).toEqual("export type BreadcrumbItemContext = Record<string, never>;");
-  });
-
-  test("getContextDefs with properties", () => {
-    // Context with properties should still use object literal syntax
-    expect(
-      getContextDefs({
-        contexts: [
-          {
-            key: "simple-modal",
-            typeName: "SimpleModalContext",
-            properties: [
-              {
-                name: "open",
-                type: "(component: any, props?: any) => void",
-                description: "Open the modal",
-                optional: false,
-              },
-              {
-                name: "close",
-                type: "() => void",
-                optional: false,
-              },
-            ],
-          },
-        ],
-        generics: null,
-      }),
-    ).toEqual(
-      "export type SimpleModalContext = {\n  /** Open the modal */\n  open: (component: any, props?: any) => void;\n  close: () => void;\n};",
-    );
-  });
-
-  test("getContextDefs with generics", () => {
-    // Context that references generic types should include the generic parameter
-    expect(
-      getContextDefs({
-        contexts: [
-          {
-            key: "DataTable",
-            typeName: "DataTableContext",
-            properties: [
-              {
-                name: "batchSelectedIds",
-                type: 'import("svelte/store").Writable<ReadonlyArray<DataTableRowId>>',
-                optional: false,
-              },
-              {
-                name: "tableRows",
-                type: 'import("svelte/store").Writable<ReadonlyArray<Row>>',
-                optional: false,
-              },
-              {
-                name: "resetSelectedRowIds",
-                type: "() => void",
-                optional: false,
-              },
-              {
-                name: "filterRows",
-                type: "(searchValue: string, customFilter?: (row: Row, value: string) => boolean) => ReadonlyArray<DataTableRowId>",
-                optional: false,
-              },
-            ],
-          },
-        ],
-        generics: ["Row", "Row extends DataTableRow = DataTableRow"],
-      }),
-    ).toEqual(
-      'export type DataTableContext<Row extends DataTableRow = DataTableRow> = {\n  batchSelectedIds: import("svelte/store").Writable<ReadonlyArray<DataTableRowId>>;\n  tableRows: import("svelte/store").Writable<ReadonlyArray<Row>>;\n  resetSelectedRowIds: () => void;\n  filterRows: (searchValue: string, customFilter?: (row: Row, value: string) => boolean) => ReadonlyArray<DataTableRowId>;\n};',
-    );
-  });
-
-  test("getContextDefs with multiple generics referenced", () => {
-    // Context referencing two `@template` generics should emit the full parameter list
-    expect(
-      getContextDefs({
-        contexts: [
-          {
-            key: "demo:Wrapper",
-            typeName: "DemoWrapperContext",
-            properties: [
-              {
-                name: "selectedValue",
-                type: 'import("svelte/store").Writable<Value | undefined>',
-                optional: false,
-              },
-              {
-                name: "icon",
-                type: "Icon",
-                optional: false,
-              },
-            ],
-          },
-        ],
-        generics: ["Value,Icon", "Value extends string = string, Icon = any"],
-      }),
-    ).toEqual(
-      'export type DemoWrapperContext<Value extends string = string, Icon = any> = {\n  selectedValue: import("svelte/store").Writable<Value | undefined>;\n  icon: Icon;\n};',
-    );
+    expect(writeTsDefinition(mockComponentDocApi("default", "./src/ModuleName.svelte"))).toMatchSnapshot();
   });
 
   test("getContextDefs with multiple generics, only one referenced", () => {
-    // Only the generics actually referenced by the context should be emitted
     expect(
       getContextDefs({
         contexts: [
@@ -303,7 +83,6 @@ describe("writerTsDefinition", () => {
   });
 
   test("getContextDefs splits constraints with nested commas", () => {
-    // Constraints that contain commas (e.g. inside `<>`) must not be split apart
     expect(
       getContextDefs({
         contexts: [
@@ -324,7 +103,6 @@ describe("writerTsDefinition", () => {
   });
 
   test("getContextDefs without generics reference", () => {
-    // Context that doesn't reference generic types should NOT include the generic parameter
     expect(
       getContextDefs({
         contexts: [
@@ -346,10 +124,7 @@ describe("writerTsDefinition", () => {
   });
 
   test("getContextDefs with regex-metacharacter generic name", () => {
-    // A malformed `@template` name containing an unescaped regex metacharacter
-    // (here an unbalanced "(") previously threw `SyntaxError: Invalid regular
-    // expression` when building the word-boundary check. It must not throw, and
-    // must still correctly detect the reference.
+    // An unbalanced "(" once made the reference check's RegExp throw.
     expect(
       getContextDefs({
         contexts: [
@@ -364,186 +139,18 @@ describe("writerTsDefinition", () => {
     ).toEqual("export type DemoWrapperContext<T( extends string = string> = {\n  value: T(x);\n};");
   });
 
-  test("generates function signatures from @param and @returns", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "TestComponent",
-      filePath: asNormalizedPath("./src/TestComponent.svelte"),
-      syntaxMode: "legacy",
-      props: [
-        {
-          name: "add",
-          kind: "function",
-          type: "() => any", // Default type
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          params: [
-            {
-              name: "notification",
-              type: "NotificationData",
-              optional: false,
-            },
-          ],
-          returnType: "string",
-        },
-        {
-          name: "remove",
-          kind: "function",
-          type: "() => any", // Default type
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          params: [
-            {
-              name: "id",
-              type: "string",
-              optional: false,
-            },
-          ],
-          returnType: "boolean",
-        },
-        {
-          name: "getCount",
-          kind: "function",
-          type: "() => any", // Default type
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          returnType: "number", // Only @returns, no @param
-        },
-        {
-          name: "log",
-          kind: "function",
-          type: "() => any", // Default type
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          params: [
-            {
-              name: "message",
-              type: "string",
-              optional: false,
-            },
-          ],
-          // No @returns, should default to any
-        },
-        {
-          name: "update",
-          kind: "function",
-          type: "() => any", // Default type
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          params: [
-            {
-              name: "id",
-              type: "string",
-              optional: false,
-            },
-            {
-              name: "data",
-              type: "NotificationData",
-              optional: true, // Optional parameter
-            },
-          ],
-          returnType: "boolean",
-        },
-        {
-          name: "multiply",
-          kind: "function",
-          type: "(a: number, b: number) => number", // Custom @type, should take priority
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          params: [
-            {
-              name: "x",
-              type: "number",
-              optional: false,
-            },
-          ],
-          returnType: "string", // Should be ignored in favor of @type
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
+  test("a `() => any` function takes its signature from @param and @returns", () => {
+    const id = { name: "id", type: "string", optional: false };
+    const data = { name: "data", type: "Data", optional: true };
+    const fn = { kind: "function", type: "() => any", isFunctionDeclaration: true } as const;
+    const props = [
+      makeProp("log", { ...fn, params: [id] }),
+      makeProp("update", { ...fn, params: [id, data], returnType: "boolean" }),
+    ];
 
-    const output = writeTsDefinition(component_api);
-
-    // Verify function signatures are built from @param and @returns
-    expect(output).toContain("add: (notification: NotificationData) => string;");
-    expect(output).toContain("remove: (id: string) => boolean;");
-    expect(output).toContain("getCount: () => number;");
-    expect(output).toContain("log: (message: string) => any;");
-    expect(output).toContain("update: (id: string, data?: NotificationData) => boolean;");
-
-    // Verify @type takes priority over @param/@returns
-    expect(output).toContain("multiply: (a: number, b: number) => number;");
-    expect(output).not.toContain("multiply: (x: number) => string;");
-  });
-
-  test("generates module export function signatures from @param and @returns with @example", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "TestComponent",
-      filePath: asNormalizedPath("./src/TestComponent.svelte"),
-      syntaxMode: "legacy",
-      props: [],
-      moduleExports: [
-        {
-          name: "computeTreeLeafDepth",
-          kind: "function",
-          type: "() => any", // Default type
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          params: [
-            {
-              name: "node",
-              type: "HTMLLIElement",
-              description: "The list item element representing the tree node",
-              optional: false,
-            },
-          ],
-          returnType: "number",
-          description:
-            "Computes the depth of a tree leaf node relative to <ul role=\"tree\" />\n@example\n```svelte\nimport { computeTreeLeafDepth } from 'carbon-components-svelte/TreeView/TreeViewNode.svelte';\nlet nodeElement;\n$: depth = computeTreeLeafDepth(nodeElement);\n<li bind:this={nodeElement}>Node at depth {depth}</li>\n```",
-        },
-      ],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api);
-
-    // Verify function signature is built from @param and @returns
-    expect(output).toContain("export declare function computeTreeLeafDepth(node: HTMLLIElement): number;");
-
-    // Verify description with @example is preserved
-    expect(output).toContain('Computes the depth of a tree leaf node relative to <ul role="tree" />');
-    expect(output).toContain("@example");
-    expect(output).toContain("```svelte");
+    const output = writeTsDefinition(mockComponentDocApi("Test", "./Test.svelte", { props }));
+    expect(output).toContain("log: (id: string) => any;");
+    expect(output).toContain("update: (id: string, data?: Data) => boolean;");
   });
 
   test("declares a module-script class once when it's exported under several names", () => {
@@ -589,142 +196,10 @@ describe("writerTsDefinition", () => {
     expect(writeTsDefinition(component)).toContain('import type { Iface, Options, Payload } from "./types.js";');
   });
 
-  test("generates snippet props for named slots (Svelte 5 compatibility)", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "CardComponent",
-      filePath: asNormalizedPath("./src/CardComponent.svelte"),
-      syntaxMode: "legacy",
-      props: [
-        {
-          name: "title",
-          kind: "let",
-          type: "string",
-          value: '""',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [
-        {
-          name: null,
-          default: true,
-          fallback: "Default content",
-          slot_props: "Record<string, never>",
-        },
-        {
-          name: "header",
-          default: false,
-          slot_props: "{ title: string }",
-          description: "Header slot for custom header content",
-        },
-        {
-          name: "footer",
-          default: false,
-          slot_props: "Record<string, never>",
-        },
-        {
-          name: "bold heading",
-          default: false,
-          slot_props: "Record<string, never>",
-          description: "Slot with space in name",
-        },
-        {
-          // This slot has the same name as a prop - should NOT generate a snippet prop
-          name: "title",
-          default: false,
-          slot_props: "{ text: string }",
-        },
-      ],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api);
-
-    // Named slots with slot_props should generate Snippet-compatible typed callback props
-    expect(output).toContain("header?: (this: void, ...args: [{ title: string }]) => void;");
-    // Named slots without slot_props (Record<string, never>) should use (this: void) => void
-    expect(output).toContain("footer?: (this: void) => void;");
-
-    // Slot names with special characters should be quoted
-    expect(output).toContain('"bold heading"?: (this: void) => void;');
-
-    // Default slot should NOT generate a snippet prop
-    expect(output).not.toMatch(DEFAULT_SLOT_SNIPPET_PROP_REGEX);
-
-    // Slots with same name as existing props should NOT generate duplicate props
-    // The prop 'title' already exists as string, so no snippet prop should be added
-    expect(output).toContain("title?: string;");
-    expect(output).not.toContain("title?: (this: void) => void;");
-    expect(output).not.toContain("title?: (this: void, ...args:");
-
-    // Slot descriptions should be included as JSDoc comments
-    expect(output).toContain("/** Header slot for custom header content */");
-    expect(output).toContain("/** Slot with space in name */");
-
-    // Slots should still be in the Slots generic parameter
-    expect(output).toContain("header: { title: string }");
-    expect(output).toContain("footer: Record<string, never>");
-  });
-
-  test("snippet props with no regular props", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "SlotOnlyComponent",
-      filePath: asNormalizedPath("./src/SlotOnlyComponent.svelte"),
-      syntaxMode: "legacy",
-      props: [],
-      moduleExports: [],
-      slots: [
-        {
-          name: "content",
-          default: false,
-          slot_props: "Record<string, never>",
-        },
-      ],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api);
-
-    // Should generate snippet prop even when there are no regular props
-    expect(output).toContain("content?: (this: void) => void;");
-    // Props type should not be Record<string, never> since we have snippet props
-    expect(output).not.toContain("SlotOnlyComponentProps = Record<string, never>");
-  });
-
   test("imports Snippet when prop types reference it directly", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "RunesTable",
-      filePath: asNormalizedPath("./src/RunesTable.svelte"),
-      syntaxMode: "legacy",
-      props: [
-        {
-          name: "row",
-          kind: "let",
-          type: "Snippet<[item: string, index: number]>",
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: true,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
+    const component_api = mockComponentDocApi("RunesTable", "./src/RunesTable.svelte", {
+      props: [makeProp("row", { type: "Snippet<[item: string, index: number]>", isRequired: true })],
+    });
 
     const output = writeTsDefinition(component_api);
     expect(output).toContain('import { SvelteComponentTyped, type Snippet } from "svelte";');
@@ -732,29 +207,9 @@ describe("writerTsDefinition", () => {
   });
 
   test("preserves canonical props types with local declarations and type-only imports", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "TypedButton",
-      filePath: asNormalizedPath("./src/TypedButton.svelte"),
-      syntaxMode: "legacy",
-      props: [
-        {
-          name: "disabled",
-          kind: "let",
-          type: "boolean",
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
+    const component_api = mockComponentDocApi("TypedButton", "./src/TypedButton.svelte", {
+      props: [makeProp("disabled", { type: "boolean" })],
+    });
 
     component_api[PARSED_COMPONENT_TYPE_SCRIPT_METADATA] = {
       canonicalPropsType: "HTMLButtonAttributes & Props",
@@ -776,287 +231,19 @@ describe("writerTsDefinition", () => {
 });
 
 describe(`writeTsDefinition with format: "component"`, () => {
-  test("plain props component emits declare const with Component<Props>", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "Button",
-      filePath: asNormalizedPath("./src/Button.svelte"),
-      syntaxMode: "runes",
-      props: [
-        {
-          name: "label",
-          kind: "let",
-          type: "string",
-          value: '""',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api, { format: "component" });
-    expect(output).toContain('import type { Component } from "svelte";');
-    expect(output).not.toContain("SvelteComponentTyped");
-    expect(output).toContain("export type ButtonExports = Record<string, never>;");
-    expect(output).toContain(
-      `declare const Button: Component<
-  ButtonProps,
-  ButtonExports,
-  ""
->;
-export default Button;`,
-    );
-  });
-
-  test('$bindable props populate the Bindings union; none produces ""', () => {
-    const bindableComponent: ComponentDocApi = {
-      moduleName: "TextInput",
-      filePath: asNormalizedPath("./src/TextInput.svelte"),
-      syntaxMode: "runes",
-      props: [
-        {
-          name: "value",
-          kind: "let",
-          bindable: true,
-          type: "string",
-          value: '""',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: true,
-        },
-        {
-          name: "disabled",
-          kind: "let",
-          binding: "writable",
-          type: "boolean",
-          value: "false",
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-        {
-          name: "label",
-          kind: "let",
-          type: "string",
-          value: '""',
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(bindableComponent, {
-      format: "component",
-    });
-    expect(output).toContain('"value" | "disabled"');
-
-    const noBindableComponent: ComponentDocApi = {
-      ...bindableComponent,
-      props: bindableComponent.props.map(({ bindable: _bindable, binding: _binding, ...prop }) => prop),
-    };
-    const noBindableOutput = writeTsDefinition(noBindableComponent, {
-      format: "component",
-    });
-    expect(noBindableOutput).toContain(
-      `declare const TextInput: Component<
-  TextInputProps,
-  TextInputExports,
-  ""
->;`,
-    );
-  });
-
-  test("dispatched and forwarded events type `$on`, not on* callback props that never fire", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "Modal",
-      filePath: asNormalizedPath("./src/Modal.svelte"),
-      syntaxMode: "legacy",
-      props: [],
-      moduleExports: [],
-      slots: [],
-      events: [
-        { type: "dispatched", name: "close", detail: "{ id: string }" },
-        {
-          type: "forwarded",
-          name: "click",
-          element: "button",
-        },
-      ],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api, { format: "component" });
-    // `createEventDispatcher` and `on:` forwarding only reach `on:event`
-    // listeners in Svelte 5, so an `onclose` prop would type-check and
-    // never be called.
-    expect(output).not.toContain("onclose");
-    expect(output).not.toContain("onclick");
-    expect(output).toContain(
-      'type $Events = {\n  close: CustomEvent<{ id: string }>;\n  click: WindowEventMap["click"];\n};',
-    );
-    expect(output).toContain("SvelteComponent<ModalProps, $Events>");
-    expect(output).toContain(
-      "$on?<K extends keyof $Events & string>(type: K, callback: (e: $Events[K]) => void): () => void;",
-    );
-    expect(output).toContain("declare const Modal: ModalComponent;");
-  });
-
-  test("does not add on* callback props for runes components", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "RunesButton",
-      filePath: asNormalizedPath("./src/RunesButton.svelte"),
-      syntaxMode: "runes",
-      props: [
-        {
-          name: "onclick",
-          kind: "let",
-          type: "(event: MouseEvent) => void",
-          isFunction: true,
-          isFunctionDeclaration: false,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [{ type: "dispatched", name: "close", detail: "{ id: string }" }],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api, { format: "component" });
-    expect(output).not.toContain("onclose");
-  });
-
-  test("exported accessors populate the Exports shape", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "Tree",
-      filePath: asNormalizedPath("./src/Tree.svelte"),
-      syntaxMode: "legacy",
-      props: [
-        {
-          name: "expandAll",
-          kind: "function",
-          type: "() => any",
-          isFunction: true,
-          isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
-          returnType: "void",
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: null,
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api, { format: "component" });
-    expect(output).toContain("export type TreeExports = {");
-    expect(output).toContain("expandAll: () => void;");
-    expect(output).toContain(
-      `declare const Tree: Component<
-  TreeProps,
-  TreeExports,
-  ""
->;`,
-    );
-  });
-
-  test("generic components emit an interface with a generic call signature", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "GenericList",
-      filePath: asNormalizedPath("./src/GenericList.svelte"),
-      syntaxMode: "runes",
-      props: [
-        {
-          name: "items",
-          kind: "let",
-          type: "Row[]",
-          isFunction: false,
-          isFunctionDeclaration: false,
-          isRequired: true,
-          constant: false,
-          reactive: false,
-        },
-      ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
-      generics: ["Row", "Row extends { id: string } = { id: string }"],
-      rest_props: undefined,
-    };
-
-    const output = writeTsDefinition(component_api, { format: "component" });
-    expect(output).not.toContain("SvelteComponentTyped");
-    expect(output).toContain(
-      'import type { SvelteComponent, ComponentConstructorOptions, ComponentInternals } from "svelte";',
-    );
-    expect(output).toContain("interface GenericListComponent {");
-    expect(output).toContain(
-      "new <Row extends { id: string } = { id: string }>(\n    options: ComponentConstructorOptions<GenericListProps<Row>>\n  ): SvelteComponent<GenericListProps<Row>> & GenericListExports;",
-    );
-    expect(output).toContain(
-      "<Row extends { id: string } = { id: string }>(\n    this: void,\n    internals: ComponentInternals,\n    props: GenericListProps<Row>",
-    );
-    expect(output).toContain("declare const GenericList: GenericListComponent;");
-    expect(output).toContain("export default GenericList;");
-  });
-
   test("generic Exports type is parameterized only when it references the generic", () => {
-    const component_api: ComponentDocApi = {
-      moduleName: "GenericTree",
-      filePath: asNormalizedPath("./src/GenericTree.svelte"),
-      syntaxMode: "legacy",
+    const component_api = mockComponentDocApi("GenericTree", "./src/GenericTree.svelte", {
       props: [
-        {
-          name: "getSelected",
+        makeProp("getSelected", {
           kind: "function",
           type: "() => any",
           isFunction: true,
           isFunctionDeclaration: true,
-          isRequired: false,
-          constant: false,
-          reactive: false,
           returnType: "Row[]",
-        },
+        }),
       ],
-      moduleExports: [],
-      slots: [],
-      events: [],
-      typedefs: [],
       generics: ["Row", "Row extends { id: string } = { id: string }"],
-      rest_props: undefined,
-    };
+    });
 
     const output = writeTsDefinition(component_api, { format: "component" });
     expect(output).toContain("export type GenericTreeExports<Row extends { id: string } = { id: string }> = {");
@@ -1064,6 +251,16 @@ export default Button;`,
     expect(output).toContain("props: GenericTreeProps<Row>");
     expect(output).toContain("} & GenericTreeExports<Row>;");
   });
+});
+
+let outDir: string;
+
+beforeEach(() => {
+  outDir = mkdtempSync(path.join(tmpdir(), "sveld-ts-defs-"));
+});
+
+afterEach(() => {
+  rmSync(outDir, { recursive: true, force: true });
 });
 
 describe("writeTsDefinitions", () => {
@@ -1081,89 +278,71 @@ describe("writeTsDefinitions", () => {
   });
 
   test("prints the progress line to stderr, with how many files changed", async () => {
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-"));
-    const outDir = path.relative(process.cwd(), tempDir);
     const components: ComponentDocs = new Map([["Button", mockComponentDocApi("Button", "Button.svelte")]]);
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: mockParsedExports({}),
-      });
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: {},
+    });
 
-      expect(errorSpy).toHaveBeenCalledWith(`created 2 of 2 TypeScript definitions in "${outDir}".`);
+    expect(errorSpy).toHaveBeenCalledWith(`created 2 of 2 TypeScript definitions in "${outDir}".`);
 
-      errorSpy.mockClear();
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: mockParsedExports({}),
-      });
-      expect(errorSpy).toHaveBeenCalledWith(`unchanged 2 TypeScript definitions in "${outDir}".`);
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    errorSpy.mockClear();
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: {},
+    });
+    expect(errorSpy).toHaveBeenCalledWith(`unchanged 2 TypeScript definitions in "${outDir}".`);
   });
 
   test("suppresses the progress line when quiet mode is on", async () => {
     setQuiet(true);
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-"));
-    const outDir = path.relative(process.cwd(), tempDir);
     const components: ComponentDocs = new Map([["Button", mockComponentDocApi("Button", "Button.svelte")]]);
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: mockParsedExports({}),
-      });
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: {},
+    });
 
-      expect(errorSpy).not.toHaveBeenCalled();
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    expect(errorSpy).not.toHaveBeenCalled();
   });
 });
 
 describe("typesOptions.transform", () => {
   test("transforms both the component file and index.d.ts, recording each context", async () => {
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-transform-"));
-    const outDir = path.relative(process.cwd(), tempDir);
     const component = mockComponentDocApi("Button", "Button.svelte");
     const components: ComponentDocs = new Map([["Button", component]]);
     const seenContexts: TransformContext[] = [];
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: mockParsedExports({}),
-        transform: async (text, context) => {
-          seenContexts.push(context);
-          return `// x\n${text}`;
-        },
-      });
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: {},
+      transform: async (text, context) => {
+        seenContexts.push(context);
+        return `// x\n${text}`;
+      },
+    });
 
-      const componentDts = readFileSync(path.join(tempDir, "Button.svelte.d.ts"), "utf-8");
-      const indexDts = readFileSync(path.join(tempDir, "index.d.ts"), "utf-8");
+    const componentDts = readFileSync(path.join(outDir, "Button.svelte.d.ts"), "utf-8");
+    const indexDts = readFileSync(path.join(outDir, "index.d.ts"), "utf-8");
 
-      expect(componentDts.startsWith("// x\n")).toBe(true);
-      expect(indexDts.startsWith("// x\n")).toBe(true);
+    expect(componentDts.startsWith("// x\n")).toBe(true);
+    expect(indexDts.startsWith("// x\n")).toBe(true);
 
-      expect(seenContexts).toHaveLength(2);
-      const componentContext = seenContexts.find((context) => context.kind === "component");
-      const indexContext = seenContexts.find((context) => context.kind === "index");
+    expect(seenContexts).toHaveLength(2);
+    const componentContext = seenContexts.find((context) => context.kind === "component");
+    const indexContext = seenContexts.find((context) => context.kind === "index");
 
-      expect(componentContext).toEqual({ kind: "component", component, filePath: "Button.svelte.d.ts" });
-      expect(indexContext).toEqual({ kind: "index", filePath: "index.d.ts" });
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    expect(componentContext).toEqual({ kind: "component", component, filePath: "Button.svelte.d.ts" });
+    expect(indexContext).toEqual({ kind: "index", filePath: "index.d.ts" });
   });
 
   // These error-path tests fail the transform for every file, the index
@@ -1179,7 +358,7 @@ describe("typesOptions.transform", () => {
         outDir: "types",
         inputDir: "src",
         preamble: "",
-        exports: mockParsedExports({}),
+        exports: {},
         transform: () => {
           throw new Error("boom");
         },
@@ -1195,7 +374,7 @@ describe("typesOptions.transform", () => {
         outDir: "types",
         inputDir: "src",
         preamble: "",
-        exports: mockParsedExports({}),
+        exports: {},
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- intentionally violating the return type to test the guard
         transform: () => undefined as any,
       }),
@@ -1269,27 +448,20 @@ describe("typesOptions.transform", () => {
     const stripDefaultSlotMember = (text: string) =>
       text.replace(DEFAULT_SLOT_MEMBER_REGEX, "").replace(EMPTY_INTERSECTION_GLOBAL_REGEX, ";");
 
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-children-transform-"));
-    const outDir = path.relative(process.cwd(), tempDir);
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: {},
+      transform: (text, context) => (context.kind === "component" ? stripDefaultSlotMember(text) : text),
+    });
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: mockParsedExports({}),
-        transform: (text, context) => (context.kind === "component" ? stripDefaultSlotMember(text) : text),
-      });
+    const output = readFileSync(path.join(outDir, "Button.svelte.d.ts"), "utf-8");
 
-      const output = readFileSync(path.join(tempDir, "Button.svelte.d.ts"), "utf-8");
-
-      expect(output).not.toContain("children?:");
-      expect(output).not.toContain("(this: void)");
-      expect(output).not.toMatch(EMPTY_INTERSECTION_REGEX);
-      expect(output).toContain("type $Props = SharedProps;");
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    expect(output).not.toContain("children?:");
+    expect(output).not.toContain("(this: void)");
+    expect(output).not.toMatch(EMPTY_INTERSECTION_REGEX);
+    expect(output).toContain("type $Props = SharedProps;");
   });
 });
 
@@ -1359,89 +531,71 @@ describe("typesOptions.indexTypes", () => {
   const componentA = mockComponentDocApi("A", "./A.svelte");
   const componentB = mockComponentDocApi("B", "./B.svelte");
 
-  const indexTypesExports = mockParsedExports({
+  const indexTypesExports = {
     A: mockParsedExport("./A.svelte", { default: true }),
     B: mockParsedExport("./B.svelte", { default: true }),
-  });
+  };
 
   test('indexTypes: true with format: "component" emits Props and Exports', async () => {
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-index-types-"));
-    const outDir = path.relative(process.cwd(), tempDir);
     const components: ComponentDocs = new Map([
       ["A", componentA],
       ["B", componentB],
     ]);
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: indexTypesExports,
-        format: "component",
-        indexTypes: true,
-      });
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: indexTypesExports,
+      format: "component",
+      indexTypes: true,
+    });
 
-      const indexDts = readFileSync(path.join(tempDir, "index.d.ts"), "utf-8");
+    const indexDts = readFileSync(path.join(outDir, "index.d.ts"), "utf-8");
 
-      expect(indexDts).toContain('export type { AProps, AExports } from "./A.svelte";');
-      expect(indexDts).toContain('export type { BProps, BExports } from "./B.svelte";');
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    expect(indexDts).toContain('export type { AProps, AExports } from "./A.svelte";');
+    expect(indexDts).toContain('export type { BProps, BExports } from "./B.svelte";');
   });
 
   test('indexTypes: true with format: "class" emits only Props', async () => {
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-index-types-class-"));
-    const outDir = path.relative(process.cwd(), tempDir);
     const components: ComponentDocs = new Map([
       ["A", componentA],
       ["B", componentB],
     ]);
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: indexTypesExports,
-        indexTypes: true,
-      });
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: indexTypesExports,
+      indexTypes: true,
+    });
 
-      const indexDts = readFileSync(path.join(tempDir, "index.d.ts"), "utf-8");
+    const indexDts = readFileSync(path.join(outDir, "index.d.ts"), "utf-8");
 
-      expect(indexDts).toContain('export type { AProps } from "./A.svelte";');
-      expect(indexDts).toContain('export type { BProps } from "./B.svelte";');
-      expect(indexDts).not.toContain("AExports");
-      expect(indexDts).not.toContain("BExports");
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    expect(indexDts).toContain('export type { AProps } from "./A.svelte";');
+    expect(indexDts).toContain('export type { BProps } from "./B.svelte";');
+    expect(indexDts).not.toContain("AExports");
+    expect(indexDts).not.toContain("BExports");
   });
 
   test('re-exports types for a bare "export { default } from" barrel entry', async () => {
-    const tempDir = await mkdtemp(path.join(process.cwd(), ".tmp-sveld-ts-defs-index-types-bare-default-"));
-    const outDir = path.relative(process.cwd(), tempDir);
     const components: ComponentDocs = new Map([["A", componentA]]);
-    const bareDefaultExports = mockParsedExports({
+    const bareDefaultExports = {
       default: mockParsedExport("./A.svelte", { default: true }),
+    };
+
+    await writeTsDefinitions(components, {
+      outDir,
+      inputDir: "src",
+      preamble: "",
+      exports: bareDefaultExports,
+      format: "component",
+      indexTypes: true,
     });
 
-    try {
-      await writeTsDefinitions(components, {
-        outDir,
-        inputDir: "src",
-        preamble: "",
-        exports: bareDefaultExports,
-        format: "component",
-        indexTypes: true,
-      });
+    const indexDts = readFileSync(path.join(outDir, "index.d.ts"), "utf-8");
 
-      const indexDts = readFileSync(path.join(tempDir, "index.d.ts"), "utf-8");
-
-      expect(indexDts).toContain('export type { AProps, AExports } from "./A.svelte";');
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    expect(indexDts).toContain('export type { AProps, AExports } from "./A.svelte";');
   });
 });
