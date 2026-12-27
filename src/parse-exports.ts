@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import type { Identifier, StringLiteral } from "svelte-ast";
+import type { Identifier, Program, StringLiteral } from "svelte-ast";
 import { asRelativeSourcePath, type RelativeSourcePath } from "./brands";
 import { ModuleGraph } from "./module-graph";
 import { normalizeSeparators, SVELTE_EXT_REGEX } from "./path";
@@ -27,6 +27,17 @@ export type ParsedExports = Record<
   }
 >;
 
+type ParsedExport = ParsedExports[string];
+
+interface ModuleExports {
+  entries: Map<string, ParsedExport>;
+  /**
+   * Names only an `export default name` gives, so not names another module
+   * can import, nor ones an `export *` passes on.
+   */
+  defaultOnly: Set<string>;
+}
+
 function moduleExportName(node: Identifier | StringLiteral): string {
   return node.type === "Identifier" ? node.name : node.value;
 }
@@ -39,21 +50,37 @@ function resolveBarrelExports(
   specifier: string,
   fromDir: string,
   resolving: Set<string>,
-): { dir: string; exports: ParsedExports } | null {
+): { dir: string; entries: ModuleExports["entries"] } | null {
   const targetFile = graph.resolve(specifier, fromDir);
   if (!targetFile) return null;
 
   const dir = dirname(targetFile);
-  if (resolving.has(targetFile)) return { dir, exports: {} };
+  if (resolving.has(targetFile)) return { dir, entries: new Map() };
 
   resolving.add(targetFile);
   try {
-    return { dir, exports: parseExports(readFileSync(targetFile, "utf-8"), dir, graph, resolving, targetFile) };
+    const { entries } = collectExports(readFileSync(targetFile, "utf-8"), dir, graph, resolving, targetFile);
+    return { dir, entries };
   } catch {
-    return { dir, exports: {} };
+    return { dir, entries: new Map() };
   } finally {
     resolving.delete(targetFile);
   }
+}
+
+// By local name. Imports hoist, so an `export` above its import counts too.
+function collectImports(body: Program["body"]): Map<string, { from: string; imported: string }> {
+  const imports = new Map<string, { from: string; imported: string }>();
+  for (const node of body) {
+    if (node.type !== "ImportDeclaration") continue;
+    for (const specifier of node.specifiers) {
+      let imported = "*";
+      if (specifier.type === "ImportSpecifier") imported = moduleExportName(specifier.imported);
+      else if (specifier.type === "ImportDefaultSpecifier") imported = "default";
+      imports.set(specifier.local.name, { from: node.source.value, imported });
+    }
+  }
+  return imports;
 }
 
 // `resolving` holds the files on the current call stack, the entry
@@ -66,20 +93,71 @@ export function parseExports(
   resolving: Set<string> = new Set(),
   fromFile = dir,
 ): ParsedExports {
-  const ast = graph.parseJavaScript(fromFile, source);
+  return Object.fromEntries(collectExports(source, dir, graph, resolving, fromFile).entries);
+}
 
-  const exports_by_identifier: ParsedExports = {};
+function collectExports(
+  source: string,
+  dir: string,
+  graph: ModuleGraph,
+  resolving: Set<string>,
+  fromFile: string,
+): ModuleExports {
+  const { body } = graph.parseJavaScript(fromFile, source);
+  const imports = collectImports(body);
 
-  for (const node of ast.body) {
+  const entries: ModuleExports["entries"] = new Map();
+  const defaultOnly = new Set<string>();
+  // Names an `export *` brought in, which an explicit export replaces.
+  const starred = new Set<string>();
+
+  const chains = new Map<string, ReturnType<typeof resolveBarrelExports>>();
+  const resolveChain = (from: string) => {
+    let chain = chains.get(from);
+    if (chain === undefined) {
+      chain = resolveBarrelExports(graph, from, dir, resolving);
+      chains.set(from, chain);
+    }
+    return chain;
+  };
+
+  // The entry for `export { imported as name } from "from"`.
+  const reExport = (name: string, from: string, importedName: string): ParsedExport => {
+    const chain = SVELTE_EXT_REGEX.test(from) ? null : resolveChain(from);
+    const chained = chain?.entries.get(importedName);
+    const isDefault = chained ? chained.default : importedName === "default";
+    const imported = chained?.imported ?? importedName;
+    return {
+      source:
+        chain && chained
+          ? asRelativeSourcePath(normalizeSeparators(`./${relative(dir, resolve(chain.dir, chained.source))}`))
+          : asRelativeSourcePath(graph.aliases.relative(from, dir)),
+      default: isDefault,
+      ...(!isDefault && imported !== name ? { imported } : {}),
+    };
+  };
+
+  const addExplicit = (name: string, entry: ParsedExport) => {
+    entries.set(name, entry);
+    starred.delete(name);
+  };
+
+  for (const node of body) {
     if (node.type === "ExportDefaultDeclaration") {
-      // `export default Button`; an anonymous default isn't a component.
+      // `export default Button`; an anonymous default isn't a component, and
+      // neither is one declared here.
       if (node.declaration.type !== "Identifier") continue;
       const id = node.declaration.name;
+      const binding = imports.get(id);
+      if (!binding) continue;
 
-      if (id in exports_by_identifier) {
-        exports_by_identifier[id].default = true;
+      const existing = starred.has(id) ? undefined : entries.get(id);
+      if (existing) {
+        existing.default = true;
+        existing.mixed = true;
       } else {
-        exports_by_identifier[id] = { source: asRelativeSourcePath(""), default: true };
+        addExplicit(id, { source: reExport(id, binding.from, binding.imported).source, default: true });
+        defaultOnly.add(id);
       }
     } else if (node.type === "ExportAllDeclaration") {
       const specifier = node.source.value;
@@ -98,20 +176,22 @@ export function parseExports(
       if (resolving.has(file_path)) continue;
       resolving.add(file_path);
 
-      const export_file = readFileSync(file_path, "utf-8");
-      const exports = parseExports(export_file, dirname(file_path), graph, resolving, file_path);
+      const target = collectExports(readFileSync(file_path, "utf-8"), dirname(file_path), graph, resolving, file_path);
 
       resolving.delete(file_path);
 
-      const entries = Object.entries(exports);
       // Nothing sveld reads came through: a types-only module, declared in a
       // `.d.ts` beside an empty `.js`. The `.d.ts` barrel keeps the statement
       // as written, so TypeScript re-exports the types.
-      if (entries.length === 0 && !SVELTE_EXT_REGEX.test(specifier)) {
+      if (target.entries.size === 0 && !SVELTE_EXT_REGEX.test(specifier)) {
         const source = asRelativeSourcePath(normalizeSeparators(specifier));
-        exports_by_identifier[`*:${specifier}`] = { source, default: false, star: true };
+        entries.set(`*:${specifier}`, { source, default: false, star: true });
       }
-      for (const [key, value] of entries) {
+      for (const [key, { mixed: _mixed, ...value }] of target.entries) {
+        // As in ES modules, `export *` never passes on a default export, and
+        // an explicit export wins over it.
+        if (key === "default" || target.defaultOnly.has(key)) continue;
+        if (entries.has(key) && !starred.has(key)) continue;
         // A relative source is relative to the re-exported file's directory,
         // which is the specifier itself only when it names a directory.
         const source = asRelativeSourcePath(
@@ -121,23 +201,18 @@ export function parseExports(
               : `./${join(specifier, value.source)}`,
           ),
         );
-        exports_by_identifier[key] = { ...value, source };
+        entries.set(key, { ...value, source });
+        starred.add(key);
       }
     } else if (node.type === "ExportNamedDeclaration") {
       const sourceValue = node.source?.value;
-      const isSvelteSource = sourceValue !== undefined && SVELTE_EXT_REGEX.test(sourceValue);
 
-      if (isSvelteSource) {
+      if (sourceValue !== undefined && SVELTE_EXT_REGEX.test(sourceValue)) {
         const lookup = graph.aliases.lookup(sourceValue, dir);
         if (lookup.unresolved) {
           throw new UnresolvedModuleError(sourceValue, fromFile, lookup.searched);
         }
-      }
-
-      const isBarrelChain = sourceValue !== undefined && !isSvelteSource;
-      const chain = isBarrelChain ? resolveBarrelExports(graph, sourceValue, dir, resolving) : undefined;
-
-      if (chain === null) {
+      } else if (sourceValue !== undefined && resolveChain(sourceValue) === null) {
         console.warn(
           `sveld: could not resolve re-exported module "${sourceValue}" from barrel "${dir || "."}"; skipping.`,
         );
@@ -145,46 +220,19 @@ export function parseExports(
       }
 
       for (const specifier of node.specifiers) {
-        const exported_name = moduleExportName(specifier.exported);
         const local_name = moduleExportName(specifier.local);
-        const id = exported_name || local_name;
-        const chained = chain?.exports[local_name];
-        const source: RelativeSourcePath = chained
-          ? asRelativeSourcePath(normalizeSeparators(`./${relative(dir, resolve(chain.dir, chained.source))}`))
-          : asRelativeSourcePath(graph.aliases.relative(sourceValue ?? "", dir));
-        const isDefault = chained ? chained.default : local_name === "default";
-        const imported = chained ? (chained.imported ?? local_name) : local_name;
+        const id = moduleExportName(specifier.exported) || local_name;
+        const binding =
+          sourceValue === undefined ? imports.get(local_name) : { from: sourceValue, imported: local_name };
+        // Declared here, so there's no module to re-export it from.
+        if (!binding) continue;
 
-        if (id in exports_by_identifier) {
-          exports_by_identifier[id].mixed = true;
-
-          if (!exports_by_identifier[id].source) {
-            exports_by_identifier[id].source = source;
-          }
-        } else {
-          exports_by_identifier[id] = {
-            source,
-            default: isDefault,
-            ...(!isDefault && sourceValue !== undefined && imported !== id ? { imported } : {}),
-          };
-        }
-      }
-    } else if (node.type === "ImportDeclaration") {
-      // Only the first specifier is read, since `import "./styles.css"`
-      // binds nothing.
-      const first = node.specifiers[0];
-      if (!first) continue;
-      const id = first.local.name;
-      const source = asRelativeSourcePath(graph.aliases.relative(node.source.value, dir));
-      const imported = first.type === "ImportSpecifier" ? moduleExportName(first.imported) : id;
-
-      if (id in exports_by_identifier) {
-        if (!exports_by_identifier[id].source) exports_by_identifier[id].source = source;
-      } else {
-        exports_by_identifier[id] = { source, default: id === "default", ...(imported === id ? {} : { imported }) };
+        const existing = entries.get(id);
+        if (existing && defaultOnly.delete(id)) existing.mixed = true;
+        else addExplicit(id, reExport(id, binding.from, binding.imported));
       }
     }
   }
 
-  return exports_by_identifier;
+  return { entries, defaultOnly };
 }
