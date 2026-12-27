@@ -115,25 +115,18 @@ function buildTypeImportStatements(ctx: ParserContext, referencedImportedTypes: 
 
   return Array.from(groupedImports.entries())
     .sort(([sourceA], [sourceB]) => compareText(sourceA, sourceB))
-    .map(([source, group]) => {
-      if (group.namespace.length > 0) {
-        return group.namespace.map((localName) => `import type * as ${localName} from "${source}";`).join("\n");
-      }
-
+    .flatMap(([source, group]) => {
       const namedParts = group.named.map(({ imported, local }) => {
         if (!imported || imported === local) return local;
         return `${imported} as ${local}`;
       });
-      const defaultImport = group.default[0];
-      const namedImport = namedParts.length > 0 ? `{ ${namedParts.join(", ")} }` : "";
-
-      if (defaultImport && namedImport) {
-        return `import type ${defaultImport}, ${namedImport} from "${source}";`;
-      }
-      if (defaultImport) {
-        return `import type ${defaultImport} from "${source}";`;
-      }
-      return `import type ${namedImport} from "${source}";`;
+      // `import type A, { B }` is an error, so each form gets its own
+      // statement.
+      return [
+        ...group.namespace.map((localName) => `* as ${localName}`),
+        ...group.default,
+        ...(namedParts.length > 0 ? [`{ ${namedParts.join(", ")} }`] : []),
+      ].map((clause) => `import type ${clause} from "${source}";`);
     });
 }
 
