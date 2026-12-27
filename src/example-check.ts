@@ -1,6 +1,7 @@
 import type { ComponentDocApi, ResolveComponentFilePath } from "./bundle";
 import { createDiagnostic, type SveldDiagnostic } from "./diagnostics";
 import type { ComponentProp, ParsedComponent, SourceRange } from "./model";
+import { formatParseError } from "./parse-error";
 import { loadParserStack } from "./parser-stack";
 import type { TypeResolver } from "./resolve-types";
 
@@ -136,7 +137,7 @@ function candidatesForKind(candidates: CheckExamplesCandidate[], kind: ExampleCh
 async function checkComponentExamplesSyntax(
   candidates: CheckExamplesCandidate[],
 ): Promise<Map<ComponentDocApi, SveldDiagnostic[]>> {
-  const { formatParseError, parseSvelte } = await loadParserStack();
+  const { parseSvelte } = await loadParserStack();
   const found = new Map<ComponentDocApi, SveldDiagnostic[]>();
   for (const { component, sources } of candidates) {
     const diagnostics: SveldDiagnostic[] = [];

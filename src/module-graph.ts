@@ -2,7 +2,7 @@ import { type Dirent, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type Program, parseModule as parseJavaScript } from "svelte-ast";
 import { DirectoryListings } from "./fs-listing";
-import { warn } from "./logger";
+import { info } from "./logger";
 import { formatParseError } from "./parse-error";
 import { getParserStack } from "./parser-stack";
 import { MODULE_EXTENSIONS } from "./path";
@@ -179,10 +179,10 @@ function parseModule(filePath: string): ParsedModule {
   try {
     const body = filePath.endsWith(".svelte")
       ? (getParserStack().parseSvelteScripts(text).module?.content.body ?? [])
-      : getParserStack().parseModule(text, { typescript: true }).body;
+      : parseJavaScript(text, { typescript: true }).body;
     return { source: { text, filePath, dir: dirname(filePath) }, body };
   } catch (error) {
-    warn(`Warning: sveld couldn't parse ${filePath} to read its exports (${formatParseError(error)}); skipping it.`);
+    info(`Warning: sveld couldn't parse ${filePath} to read its exports (${formatParseError(error)}); skipping it.`);
     return null;
   }
 }
