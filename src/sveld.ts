@@ -64,7 +64,9 @@ export async function buildAndWrite(
 ): Promise<{ result: GenerateBundleResult; check?: CheckResult }> {
   const result = await generateBundle(input, options.glob === true, toGenerateBundleOptions(options));
   const check = options.check
-    ? await runCheck(result.components, resolveCheckSnapshotFile(options), { entryExports: result.entryExports })
+    ? await runCheck(result.components, resolveCheckSnapshotFile(options), {
+        entryExports: options.documentExports ? result.entryExports : undefined,
+      })
     : undefined;
 
   if (toStdout) writeStdout(result, options, input);
