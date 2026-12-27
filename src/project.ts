@@ -94,7 +94,7 @@ export class Project {
   private readonly input: string;
   private readonly glob: boolean;
   private readonly options: GenerateBundleOptions;
-  private graph = new ModuleGraph();
+  private readonly graph = new ModuleGraph();
   private collected!: CollectedComponents;
   /** The entry barrel's resolved path, or `null` for a directory entry. */
   private entryFile: string | null = null;
@@ -127,7 +127,6 @@ export class Project {
 
   /** Collects and parses every component from scratch. */
   async build(): Promise<GenerateBundleResult> {
-    this.graph = new ModuleGraph();
     this.collected = collectComponents(this.input, this.glob, this.documentExports, this.graph);
     this.globMergeState = createGlobMergeState(
       this.collected.allComponentEntries,
@@ -140,11 +139,9 @@ export class Project {
         : new ParseCache(resolveCacheFilePath(this.collected.rootDir, this.options.cache ?? true));
     await this.readEntryExports();
 
-    this.records.clear();
-    this.parseErrors.clear();
     this.indexEntries();
 
-    await this.process(this.componentPaths());
+    await this.process(new Set(this.canonicalEntries.keys()));
     reportParseErrors(Array.from(this.parseErrors.values()));
     return this.assemble();
   }
@@ -174,7 +171,7 @@ export class Project {
     }
     this.indexEntries();
 
-    const listed = this.componentPaths();
+    const listed = new Set(this.canonicalEntries.keys());
     for (const path of this.records.keys()) {
       if (!listed.has(path)) this.records.delete(path);
     }
@@ -224,16 +221,6 @@ export class Project {
       this.documentExports && this.entryFile !== null
         ? await parseEntryExports(this.entryFile, { diagnostics: this.entryDiagnostics, graph: this.graph })
         : [];
-  }
-
-  /** Every listed `.svelte` file, exported entries first. */
-  private componentPaths(): Set<string> {
-    const { exports, allComponentEntries, resolveComponentFilePath } = this.collected;
-    const paths = new Set<string>();
-    for (const [, entry] of [...Object.entries(exports), ...allComponentEntries]) {
-      if (hasSvelteExtension(entry.source)) paths.add(resolveComponentFilePath(entry.source));
-    }
-    return paths;
   }
 
   /** Refreshes {@link canonicalEntries} after the entry lists change. */

@@ -1,6 +1,6 @@
 import { hash as cryptoHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { version as sveldVersion } from "../package.json";
 import { isObject } from "./ast-guards";
 import { findUp } from "./fs-listing";
@@ -62,11 +62,7 @@ function findProjectRoot(dir: string): string {
 }
 
 export function resolveCacheFilePath(rootDir: string, cache: boolean | string): string {
-  const projectRoot = findProjectRoot(rootDir);
-  if (typeof cache === "string") {
-    return isAbsolute(cache) ? cache : resolve(projectRoot, cache);
-  }
-  return resolve(projectRoot, DEFAULT_CACHE_FILE);
+  return resolve(findProjectRoot(rootDir), typeof cache === "string" ? cache : DEFAULT_CACHE_FILE);
 }
 
 export function hashSource(source: string): string {
@@ -181,7 +177,6 @@ export class ParseCache {
   setGeneratedText(resolvedPath: string, key: string, text: string): void {
     const entry = this.next.get(resolvedPath);
     if (entry === undefined) return;
-    if (entry.generatedText?.key === key && entry.generatedText.text === text) return;
     entry.generatedText = { key, text };
     this.dirty = true;
   }

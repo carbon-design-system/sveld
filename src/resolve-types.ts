@@ -154,7 +154,10 @@ export class TypeResolver {
       };
     }
 
-    if (!loaded.module) {
+    const { module } = loaded;
+    // Real TypeScript always exports `API`; a module without one would
+    // otherwise fail below on `API.prototype`.
+    if (!isTsAsyncModule(module)) {
       return {
         ok: false,
         reason: "unsupported-version",
@@ -168,17 +171,6 @@ export class TypeResolver {
         ok: false,
         reason: "no-tsconfig",
         message: `could not locate a tsconfig.json starting from "${cwd}"`,
-      };
-    }
-
-    const { module } = loaded;
-    // Real TypeScript always exports `API`; a module without one would
-    // otherwise fail below on `API.prototype`.
-    if (!isTsAsyncModule(module)) {
-      return {
-        ok: false,
-        reason: "unsupported-version",
-        message: unsupportedVersionMessage(loaded.version),
       };
     }
 

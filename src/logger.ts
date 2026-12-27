@@ -9,7 +9,3 @@ export function setQuiet(value: boolean): void {
 export function info(message: string): void {
   if (!quiet) console.error(message);
 }
-
-export function warn(message: string): void {
-  if (!quiet) console.error(message);
-}

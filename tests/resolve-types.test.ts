@@ -32,7 +32,7 @@ describe("TypeResolver.create failure modes", () => {
   test("reports no-tsconfig when TypeScript loads but no tsconfig.json is found", async () => {
     const noTsconfigDir = path.parse(process.cwd()).root;
     const result = await TypeResolver.create(noTsconfigDir, {
-      importTs: async () => ({ installed: true, version: "7.0.2", module: {} }),
+      importTs: async () => ({ installed: true, version: "7.0.2", module: { API: class {} } }),
     });
 
     expect(result.ok).toBe(false);
