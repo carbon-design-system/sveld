@@ -35,6 +35,19 @@ describe("parseEntryExports", () => {
     ]);
   });
 
+  test("types a call to `String`, but not one to a function named like an Object.prototype member", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sveld-entry-exports-"));
+    try {
+      const file = path.join(dir, "index.js");
+      writeFileSync(file, "export const a = String(1);\nexport const b = toString(1);\n");
+      const [a, b] = await parseEntryExports(file);
+      expect(a.type).toBe("string");
+      expect(b.type).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("documents a re-exported const with its value and JSDoc", async () => {
     expect(byName(exports, "VERSION")).toMatchObject({
       name: "VERSION",
