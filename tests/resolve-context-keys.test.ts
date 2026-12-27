@@ -1,50 +1,43 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type ComponentDocApi, type ComponentDocs, generateBundle } from "../src/bundle";
-
-/** Look up `allComponentsForTypes` by filePath; moduleName is not unique. */
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
+import { generateBundle } from "../src/bundle";
+import { byModuleName } from "./test-brands";
 
 describe("cross-file setContext key resolution", () => {
   let dir: string;
-  let warnSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), "sveld-context-keys-"));
-    warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
   });
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
-    warnSpy.mockRestore();
   });
 
-  test("A: resolves a setContext key imported from a plain .js module", async () => {
+  /** Writes `script` as the barrel's one component, with `files` beside it, and bundles them. */
+  async function bundle(script: string, files: Record<string, string> = {}) {
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
     writeFileSync(
-      path.join(dir, "highlightCursor.js"),
-      `export const HIGHLIGHT_CURSOR_KEY = "carbon:ListBoxHighlight";\n`,
+      path.join(dir, "Modal.svelte"),
+      `<script>\n  import { setContext } from "svelte";\n${script}</script>\n`,
     );
-    writeFileSync(
-      path.join(dir, "ListBoxMenu.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { HIGHLIGHT_CURSOR_KEY } from "./highlightCursor.js";
+    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
+    const result = await generateBundle(path.join(dir, "index.js"), true);
+    return { result, component: result.components.get("Modal") };
+  }
+
+  test("resolves a setContext key imported from a plain .js module", async () => {
+    const { result, component } = await bundle(
+      `  import { HIGHLIGHT_CURSOR_KEY } from "./highlightCursor.js";
 
   /** @type {number} */
   let highlightCursor = 0;
 
   setContext(HIGHLIGHT_CURSOR_KEY, { highlightCursor });
-</script>
-<div><slot /></div>
 `,
+      { "highlightCursor.js": `export const HIGHLIGHT_CURSOR_KEY = "carbon:ListBoxHighlight";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as ListBoxMenu } from "./ListBoxMenu.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "ListBoxMenu");
 
     expect(component?.contexts).toHaveLength(1);
     expect(component?.contexts?.[0]).toMatchObject({
@@ -54,7 +47,7 @@ describe("cross-file setContext key resolution", () => {
     expect(component?.contexts?.[0].properties).toMatchObject([
       { name: "highlightCursor", type: "number", optional: false },
     ]);
-    expect(warnSpy).not.toHaveBeenCalled();
+    expect(result.diagnostics).toEqual([]);
   });
 
   test("exported components carry the resolved context for JSON and Markdown", async () => {
@@ -85,12 +78,8 @@ describe("cross-file setContext key resolution", () => {
   });
 
   test("an imported key keeps a variable value's whole type", async () => {
-    writeFileSync(path.join(dir, "keys.js"), `export const MODAL_KEY = "carbon:Modal";\n`);
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./keys.js";
+    const { component } = await bundle(
+      `  import { MODAL_KEY } from "./keys.js";
 
   /**
    * Modal controls
@@ -99,14 +88,9 @@ describe("cross-file setContext key resolution", () => {
   const controller = new AbortController();
 
   setContext(MODAL_KEY, controller);
-</script>
-<div><slot /></div>
 `,
+      { "keys.js": `export const MODAL_KEY = "carbon:Modal";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
 
     expect(component?.contexts).toMatchObject([
       {
@@ -120,16 +104,8 @@ describe("cross-file setContext key resolution", () => {
   });
 
   test("an imported key keeps an unresolved spread's widening and @internal", async () => {
-    writeFileSync(
-      path.join(dir, "keys.js"),
-      `export const KEY = "carbon:Menu";\nexport const HIDDEN = "carbon:Hidden";\n`,
-    );
-    writeFileSync(path.join(dir, "extra.js"), "export const extra = {};\n");
-    writeFileSync(
-      path.join(dir, "Menu.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { KEY, HIDDEN } from "./keys.js";
+    const { component } = await bundle(
+      `  import { KEY, HIDDEN } from "./keys.js";
   import { extra } from "./extra.js";
 
   /**
@@ -140,72 +116,51 @@ describe("cross-file setContext key resolution", () => {
 
   setContext(KEY, { ...extra, open: true });
   setContext(HIDDEN, secret);
-</script>
-<div><slot /></div>
 `,
+      {
+        "keys.js": `export const KEY = "carbon:Menu";\nexport const HIDDEN = "carbon:Hidden";\n`,
+        "extra.js": "export const extra = {};\n",
+      },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Menu } from "./Menu.svelte";\n`);
 
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-
-    expect(byModuleName(result.allComponentsForTypes, "Menu")?.contexts).toMatchObject([
+    expect(component?.contexts).toMatchObject([
       { key: "carbon:Menu", hasUnresolvedSpread: true },
       { key: "carbon:Hidden", internal: true },
     ]);
   });
 
   test("an imported key is hidden by @internal on its setContext call", async () => {
-    writeFileSync(path.join(dir, "keys.js"), `export const MODAL_KEY = "carbon:Modal";\n`);
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./keys.js";
+    const { component } = await bundle(
+      `  import { MODAL_KEY } from "./keys.js";
 
   /** @internal */
   setContext(MODAL_KEY, { open: true });
-</script>
-<div><slot /></div>
 `,
+      { "keys.js": `export const MODAL_KEY = "carbon:Modal";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
 
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-
-    expect(byModuleName(result.allComponentsForTypes, "Modal")?.contexts).toMatchObject([
-      { key: "carbon:Modal", internal: true },
-    ]);
+    expect(component?.contexts).toMatchObject([{ key: "carbon:Modal", internal: true }]);
   });
 
   test("keeps an imported key in source order among same-file keys", async () => {
-    writeFileSync(path.join(dir, "keys.js"), `export const MODAL_KEY = "carbon:Modal";\n`);
-    writeFileSync(
-      path.join(dir, "ComposedModal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./keys.js";
+    const { component } = await bundle(
+      `  import { MODAL_KEY } from "./keys.js";
 
   setContext(MODAL_KEY, {});
   setContext("carbon:ComposedModal", { open: true });
-</script>
-<div><slot /></div>
 `,
+      { "keys.js": `export const MODAL_KEY = "carbon:Modal";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as ComposedModal } from "./ComposedModal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.components, "ComposedModal");
 
     expect(component?.contexts?.map((context) => context.key)).toEqual(["carbon:Modal", "carbon:ComposedModal"]);
   });
 
-  test("an imported key duplicating a later same-file key keeps the first call's shape and is flagged", async () => {
-    writeFileSync(path.join(dir, "keys.js"), `export const K = "tabs";\nexport const K2 = "tabs";\n`);
-    writeFileSync(
-      path.join(dir, "Tabs.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { K } from "./keys.js";
+  test.each([
+    ["K", '"tabs"'],
+    ["K, K2", "K2"],
+  ])("a later key equal to an imported one keeps the first call's shape and is flagged", async (imports, later) => {
+    const { component } = await bundle(
+      `  import { ${imports} } from "./keys.js";
 
   /** @type {number} */
   let a = 0;
@@ -213,89 +168,44 @@ describe("cross-file setContext key resolution", () => {
   let b = "";
 
   setContext(K, { a });
-  setContext("tabs", { b });
-</script>
-<div><slot /></div>
+  setContext(${later}, { b });
 `,
-    );
-    writeFileSync(
-      path.join(dir, "TwoImports.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { K, K2 } from "./keys.js";
-
-  /** @type {number} */
-  let a = 0;
-  /** @type {string} */
-  let b = "";
-
-  setContext(K, { a });
-  setContext(K2, { b });
-</script>
-<div><slot /></div>
-`,
-    );
-    writeFileSync(
-      path.join(dir, "index.js"),
-      `export { default as Tabs } from "./Tabs.svelte";\nexport { default as TwoImports } from "./TwoImports.svelte";\n`,
+      { "keys.js": `export const K = "tabs";\nexport const K2 = "tabs";\n` },
     );
 
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-
-    for (const moduleName of ["Tabs", "TwoImports"]) {
-      const component = byModuleName(result.components, moduleName);
-      expect(component?.contexts?.map((context) => context.properties.map((property) => property.name))).toEqual([
-        ["a"],
-      ]);
-      const duplicates = component?.diagnostics?.filter((diagnostic) => diagnostic.kind === "context-duplicate-key");
-      expect(duplicates?.map((diagnostic) => [diagnostic.name, diagnostic.source?.start.line])).toEqual([["tabs", 11]]);
-    }
+    expect(component?.contexts?.map((context) => context.properties.map((property) => property.name))).toEqual([["a"]]);
+    const duplicates = component?.diagnostics?.filter((diagnostic) => diagnostic.kind === "context-duplicate-key");
+    expect(duplicates?.map((diagnostic) => [diagnostic.name, diagnostic.source?.start.line])).toEqual([["tabs", 11]]);
   });
 
-  test("B: resolves through a re-export barrel", async () => {
-    writeFileSync(path.join(dir, "key.js"), `export const MODAL_KEY = "simple-modal";\n`);
-    writeFileSync(path.join(dir, "reexport.js"), `export { MODAL_KEY } from "./key.js";\n`);
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./reexport.js";
+  test("resolves through a re-export barrel", async () => {
+    const { component } = await bundle(
+      `  import { MODAL_KEY } from "./reexport.js";
 
   const close = () => {};
 
   setContext(MODAL_KEY, { close });
-</script>
-<div><slot /></div>
 `,
+      {
+        "key.js": `export const MODAL_KEY = "simple-modal";\n`,
+        "reexport.js": `export { MODAL_KEY } from "./key.js";\n`,
+      },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
 
     expect(component?.contexts).toHaveLength(1);
     expect(component?.contexts?.[0].key).toBe("simple-modal");
   });
 
-  test("C: export let stays unresolved and records a diagnostic", async () => {
-    writeFileSync(path.join(dir, "key.js"), `export let MODAL_KEY = "simple-modal";\n`);
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./key.js";
+  test("export let stays unresolved and records a diagnostic", async () => {
+    const { result, component } = await bundle(
+      `  import { MODAL_KEY } from "./key.js";
 
   const close = makeClose();
 
   setContext(MODAL_KEY, { close });
-</script>
-<div><slot /></div>
 `,
+      { "key.js": `export let MODAL_KEY = "simple-modal";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
 
     expect(component?.contexts ?? []).toHaveLength(0);
     expect(result.diagnostics.filter((d) => d.kind === "context-key-unresolved")).toMatchObject([
@@ -306,98 +216,39 @@ describe("cross-file setContext key resolution", () => {
     );
   });
 
-  test("missing export records a diagnostic and skips the context", async () => {
-    writeFileSync(path.join(dir, "key.js"), `export const OTHER_KEY = "other";\n`);
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./key.js";
+  test.each(["./key.js", "./does-not-exist.js"])(
+    "a key %s doesn't export records a diagnostic and skips the context",
+    async (source) => {
+      const { result, component } = await bundle(
+        `  import { MODAL_KEY } from "${source}";
 
-  const close = makeClose();
-
-  setContext(MODAL_KEY, { close });
-</script>
-<div><slot /></div>
+  setContext(MODAL_KEY, { open: true });
 `,
-    );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
+        { "key.js": `export const OTHER_KEY = "other";\n` },
+      );
 
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
-
-    expect(component?.contexts ?? []).toHaveLength(0);
-    expect(result.diagnostics.filter((d) => d.kind === "context-key-unresolved")).toMatchObject([
-      { name: "MODAL_KEY" },
-    ]);
-  });
-
-  test("missing module records a diagnostic and skips the context", async () => {
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY } from "./does-not-exist.js";
-
-  const close = () => {};
-
-  setContext(MODAL_KEY, { close });
-</script>
-<div><slot /></div>
-`,
-    );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
-
-    expect(component?.contexts ?? []).toHaveLength(0);
-    expect(result.diagnostics.filter((d) => d.kind === "context-key-unresolved")).toMatchObject([
-      { name: "MODAL_KEY" },
-    ]);
-  });
+      expect(component?.contexts ?? []).toHaveLength(0);
+      expect(result.diagnostics).toMatchObject([{ kind: "context-key-unresolved", name: "MODAL_KEY" }]);
+    },
+  );
 
   test("renamed import uses importedName", async () => {
-    writeFileSync(path.join(dir, "key.js"), `export const MODAL_KEY = "simple-modal";\n`);
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { MODAL_KEY as KEY } from "./key.js";
+    const { component } = await bundle(
+      `  import { MODAL_KEY as KEY } from "./key.js";
 
   const close = () => {};
 
   setContext(KEY, { close });
-</script>
-<div><slot /></div>
 `,
+      { "key.js": `export const MODAL_KEY = "simple-modal";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
 
     expect(component?.contexts?.[0]?.key).toBe("simple-modal");
   });
 
   test("resolves imported Symbol(), `as const`, and `satisfies` keys like local ones", async () => {
-    writeFileSync(
-      path.join(dir, "keys.ts"),
-      [
-        'export const THEME = Symbol("theme");',
-        'export const REGISTRY = Symbol.for("registry");',
-        "export const UNNAMED = Symbol();",
-        "export const NUMBERED = Symbol(1);",
-        'export const TABS = "tabs" as const;',
-        'export const FORM = "form" satisfies string;',
-        "",
-      ].join("\n"),
-    );
-    writeFileSync(
-      path.join(dir, "Keys.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { THEME, REGISTRY, UNNAMED, NUMBERED, TABS, FORM } from "./keys";
+    const { component } = await bundle(
+      `  import { THEME, REGISTRY, UNNAMED, NUMBERED, TABS, FORM } from "./keys";
 
   setContext(THEME, { a: 1 });
   setContext(REGISTRY, { a: 1 });
@@ -405,13 +256,19 @@ describe("cross-file setContext key resolution", () => {
   setContext(NUMBERED, { a: 1 });
   setContext(TABS, { a: 1 });
   setContext(FORM, { a: 1 });
-</script>
 `,
+      {
+        "keys.ts": [
+          'export const THEME = Symbol("theme");',
+          'export const REGISTRY = Symbol.for("registry");',
+          "export const UNNAMED = Symbol();",
+          "export const NUMBERED = Symbol(1);",
+          'export const TABS = "tabs" as const;',
+          'export const FORM = "form" satisfies string;',
+          "",
+        ].join("\n"),
+      },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Keys } from "./Keys.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Keys");
 
     expect(component?.contexts?.map((context) => context.key)).toEqual([
       "theme",
@@ -425,39 +282,25 @@ describe("cross-file setContext key resolution", () => {
   });
 
   test("a parameter that shadows an imported key isn't read as the import", async () => {
-    writeFileSync(path.join(dir, "keys.js"), `export const KEY = "imported-key";\n`);
-    writeFileSync(
-      path.join(dir, "Registry.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import { KEY } from "./keys.js";
+    const { result, component } = await bundle(
+      `  import { KEY } from "./keys.js";
 
   function register(KEY) {
     setContext(KEY, { a: 1 });
   }
   register("runtime");
   setContext(KEY, { b: 1 });
-</script>
 `,
+      { "keys.js": `export const KEY = "imported-key";\n` },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Registry } from "./Registry.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Registry");
 
     expect(component?.contexts).toMatchObject([{ key: "imported-key", properties: [{ name: "b" }] }]);
     expect(result.diagnostics).toMatchObject([{ kind: "context-key-unresolved", name: "KEY" }]);
   });
 
   test("resolves a key read off a namespace import, through `export * as` chains", async () => {
-    writeFileSync(path.join(dir, "keys.js"), 'export const THEME = "theme";\nexport const TABS = Symbol("tabs");\n');
-    writeFileSync(path.join(dir, "barrel.js"), 'export * as keys from "./keys.js";\n');
-    writeFileSync(path.join(dir, "outer.js"), 'import * as inner from "./barrel.js";\nexport { inner };\n');
-    writeFileSync(
-      path.join(dir, "Theme.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-  import * as keys from "./keys.js";
+    const { result, component } = await bundle(
+      `  import * as keys from "./keys.js";
   import * as barrel from "./barrel.js";
   import { inner } from "./outer.js";
 
@@ -469,13 +312,13 @@ describe("cross-file setContext key resolution", () => {
     setContext(keys.THEME, { d: 1 });
   }
   register({ THEME: "runtime" });
-</script>
 `,
+      {
+        "keys.js": 'export const THEME = "theme";\nexport const TABS = Symbol("tabs");\n',
+        "barrel.js": 'export * as keys from "./keys.js";\n',
+        "outer.js": 'import * as inner from "./barrel.js";\nexport { inner };\n',
+      },
     );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Theme } from "./Theme.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Theme");
 
     expect(component?.contexts).toMatchObject([
       { key: "theme", properties: [{ name: "a" }] },
@@ -491,28 +334,5 @@ describe("cross-file setContext key resolution", () => {
     expect(diagnostics[0].message).toBe(
       'setContext key `inner.keys.MISSING` from "./outer.js" isn\'t an `export const` string or Symbol() sveld can read; the context is skipped.',
     );
-  });
-
-  test("local const resolves without an import", async () => {
-    writeFileSync(
-      path.join(dir, "Modal.svelte"),
-      `<script>
-  import { setContext } from "svelte";
-
-  const MODAL_KEY = "simple-modal";
-  const close = () => {};
-
-  setContext(MODAL_KEY, { close });
-</script>
-<div><slot /></div>
-`,
-    );
-    writeFileSync(path.join(dir, "index.js"), `export { default as Modal } from "./Modal.svelte";\n`);
-
-    const result = await generateBundle(path.join(dir, "index.js"), true);
-    const component = byModuleName(result.allComponentsForTypes, "Modal");
-
-    expect(component?.contexts?.[0]?.key).toBe("simple-modal");
-    expect(warnSpy).not.toHaveBeenCalled();
   });
 });

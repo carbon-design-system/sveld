@@ -1,14 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type ComponentDocApi, type ComponentDocs, generateBundle } from "../src/bundle";
+import { type ComponentDocApi, generateBundle } from "../src/bundle";
 import { setQuiet } from "../src/logger";
 import { writeTsDefinition } from "../src/writer/writer-ts-definitions";
-
-/** Look up `allComponentsForTypes` by filePath; moduleName is not unique. */
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
+import { byModuleName } from "./test-brands";
 
 /** The warning names the module and the error's position in the module itself. */
 const PARSE_WARNING_AT_LINE_2_REGEX = /broken\.js to read its exports \(.*\(2:13\)\)/;

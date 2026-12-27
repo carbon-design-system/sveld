@@ -10,11 +10,11 @@ describe("TypeResolver.create failure modes", () => {
       importTs: async () => ({ installed: false }),
     });
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe("not-installed");
-    expect(result.message).toContain("typescript");
-    expect(result.message).toContain("TypeScript 7");
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "not-installed",
+      message: expect.stringContaining("requires the `typescript` package to be installed (TypeScript 7"),
+    });
   });
 
   test("reports unsupported-version and names the installed version when below TypeScript 7", async () => {
@@ -22,11 +22,11 @@ describe("TypeResolver.create failure modes", () => {
       importTs: async () => ({ installed: true, version: "5.9.0" }),
     });
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe("unsupported-version");
-    expect(result.message).toContain("5.9.0");
-    expect(result.message).toContain("TypeScript 7");
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "unsupported-version",
+      message: expect.stringContaining("found `typescript@5.9.0`"),
+    });
   });
 
   test("reports no-tsconfig when TypeScript loads but no tsconfig.json is found", async () => {
@@ -35,10 +35,11 @@ describe("TypeResolver.create failure modes", () => {
       importTs: async () => ({ installed: true, version: "7.0.2", module: { API: class {} } }),
     });
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe("no-tsconfig");
-    expect(result.message).toContain("tsconfig.json");
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "no-tsconfig",
+      message: expect.stringContaining("tsconfig.json"),
+    });
   });
 });
 
