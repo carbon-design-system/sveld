@@ -13,8 +13,8 @@ describe("bundleDts", () => {
     await bundleDts({
       root: ROOT,
       entries: [
-        { name: "index", source: join(ROOT, "src/index.ts"), outFile: join(dir, "index.d.ts") },
-        { name: "browser", source: join(ROOT, "src/browser.ts"), outFile: join(dir, "browser.d.ts") },
+        { source: join(ROOT, "src/index.ts"), outFile: join(dir, "index.d.ts") },
+        { source: join(ROOT, "src/browser.ts"), outFile: join(dir, "browser.d.ts") },
       ],
     });
   }, 60_000);

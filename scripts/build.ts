@@ -52,8 +52,8 @@ async function emitTypeDeclarations() {
     await bundleDts({
       root,
       entries: [
-        { name: "index", source: resolve(root, "src/index.ts"), outFile: resolve(root, "dist/index.d.ts") },
-        { name: "browser", source: resolve(root, "src/browser.ts"), outFile: resolve(root, "dist/browser.d.ts") },
+        { source: resolve(root, "src/index.ts"), outFile: resolve(root, "dist/index.d.ts") },
+        { source: resolve(root, "src/browser.ts"), outFile: resolve(root, "dist/browser.d.ts") },
       ],
     });
   } catch (error) {
@@ -119,15 +119,12 @@ if (isWatchMode) {
 
   await buildProject();
 
-  let debounceTimer: Timer | null = null;
+  let debounceTimer: Timer | undefined;
   let isBuilding = false;
 
   const watcher = watch("./src", { recursive: true }, (_eventType, filename) => {
     if (filename && !isBuilding) {
-      if (debounceTimer) {
-        clearTimeout(debounceTimer);
-      }
-
+      clearTimeout(debounceTimer);
       debounceTimer = setTimeout(async () => {
         console.log(`\nFile changed: ${filename}`);
         isBuilding = true;
@@ -136,8 +133,6 @@ if (isWatchMode) {
       }, 100);
     }
   });
-
-  setInterval(() => {}, 1000);
 
   process.on("SIGINT", () => {
     console.log("\nStopping watch mode...");
