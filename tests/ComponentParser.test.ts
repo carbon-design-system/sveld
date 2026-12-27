@@ -1108,6 +1108,33 @@ describe("ComponentParser", () => {
     expect(byName.nested).toMatchObject({ type: "{ a: any[] }", reactive: true });
   });
 
+  describe("types the `.d.ts` imports and declares", () => {
+    const metadata = (source: string) => parse(source)[PARSED_COMPONENT_TYPE_SCRIPT_METADATA];
+
+    test.each([
+      ["a method", "interface Api { get(item: Item): void }"],
+      ["a call signature", "type Api = { (item: Item): void }"],
+      ["a construct signature", "type Api = { new (item: Item): object }"],
+      ["an index signature", "type Api = { [key: string]: Item }"],
+      ["a type parameter constraint", "type Api<T extends Item = never> = T[]"],
+      ["a type parameter default", "interface Api<T = Item> { value: T }"],
+    ])("a type named only in %s", (_, declaration) => {
+      const imported = metadata(`<script lang="ts">
+        import type { Item } from "./item";
+        ${declaration}
+        export let api: Api;
+      </script>`);
+      expect(imported?.typeImportStatements).toEqual(['import type { Item } from "./item";']);
+
+      const local = metadata(`<script lang="ts">
+        interface Item { id: string }
+        ${declaration}
+        export let api: Api;
+      </script>`);
+      expect(local?.localTypeDeclarations).toHaveLength(2);
+    });
+  });
+
   describe("rest props spread through a local object", () => {
     const restPropsOf = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics).rest_props;
 
