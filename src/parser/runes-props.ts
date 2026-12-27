@@ -22,7 +22,7 @@ import { trackPropLocalName } from "./context";
 import { recordPropSveldIgnore } from "./diagnostics";
 import { addDispatchedEvent } from "./events";
 import { collectGenericsAttributeTypeDependencies } from "./generics";
-import { processNodeJSDoc } from "./jsdoc";
+import { processNodeJSDoc } from "./node-jsdoc";
 import { parseObjectTypeLiteralMembers } from "./object-type-literal";
 import { propJsDocFields, resolvePropTypeAndDocs, withExplicitDefault } from "./prop-shared";
 import { addProp, processInitializer, queuePendingCrossFileDefault } from "./props";

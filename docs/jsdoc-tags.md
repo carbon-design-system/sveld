@@ -700,7 +700,7 @@ export default class Component extends SvelteComponentTyped<
 }
 ```
 
-With `@param` but no `@returns`, the return type is `any`. With `@returns` but no `@param`, the signature is `() => ReturnType`. The Markdown writer lists these exports with Kind `accessor` in the Props table.
+With `@param` but no `@returns`, the return type is `any`. A `@param` with no `{type}` takes its TypeScript annotation, else `any`. With `@returns` but no `@param`, the signature is `() => ReturnType`. The Markdown writer lists these exports with Kind `accessor` in the Props table.
 
 Under `typesOptions.format: "component"`, accessors are typed as the component's `Exports`. See [Output](output.md#typescript-definitions).
 

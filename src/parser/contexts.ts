@@ -20,7 +20,7 @@ import { extractPropertyType } from "./bindings";
 import type { ParserContext } from "./context";
 import { generateContextTypeName } from "./context-type-name";
 import { recordDiagnostic } from "./diagnostics";
-import { processNodeJSDoc } from "./jsdoc";
+import { processNodeJSDoc } from "./node-jsdoc";
 import { parseObjectTypeLiteralMembers } from "./object-type-literal";
 import {
   inferFunctionValueType,
@@ -33,7 +33,7 @@ import {
 } from "./props";
 import { isBoundInNestedScope, isCalleeBoundInNestedScope } from "./scopes";
 import { sourceForExpression, sourceRangeFromNode } from "./source-position";
-import { readFunctionDeclarationParts } from "./type-resolution";
+import { buildFunctionDeclarationSignature, readFunctionDeclarationParts } from "./type-resolution";
 import { importedCalleeBinding, importPath } from "./value-imports";
 import { findTrackedVariableType, findVariableJsDoc, resolveLocalVarJSDoc } from "./variable-jsdoc";
 
@@ -196,8 +196,11 @@ function parseContextObjectProperties(
         ? prop.value
         : undefined;
     // A method's `@param` and `@returns` count, as they would on a
-    // function declaration.
-    const jsdocSignature = !jsdoc?.type && fn ? jsdocFunctionValueType(jsdoc, fn) : undefined;
+    // function declaration, and give way to TypeScript annotations.
+    const jsdocSignature =
+      !jsdoc?.type && fn && !buildFunctionDeclarationSignature(ctx, fn).hasAnnotations
+        ? jsdocFunctionValueType(jsdoc, fn)
+        : undefined;
     const parts = accessor && readFunctionDeclarationParts(ctx, accessor);
     const annotated = parts
       ? prop.kind === "get"
@@ -392,11 +395,7 @@ function recordContextValueUnresolved(
 
 // `statement` must be the call's own expression statement, since its
 // `@internal`/`@ignore` JSDoc hides the context.
-export function parseSetContextCall(
-  ctx: ParserContext,
-  callExpr: SimpleCallExpression,
-  statement: { leadingComments?: unknown[]; start?: number } | null,
-) {
+export function parseSetContextCall(ctx: ParserContext, callExpr: SimpleCallExpression, statement: Node | null) {
   const keyArg = callExpr.arguments[0];
   if (!keyArg) return;
 

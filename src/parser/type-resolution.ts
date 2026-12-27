@@ -245,7 +245,7 @@ export function buildEnumLocalTypeDeclarationCode(
   return verbatim ? `declare ${verbatim}` : undefined;
 }
 
-type FunctionDeclarationLike = Pick<BaseFunction | TSDeclareMethod, "params" | "returnType" | "typeParameters">;
+export type FunctionDeclarationLike = Pick<BaseFunction | TSDeclareMethod, "params" | "returnType" | "typeParameters">;
 
 interface FunctionDeclarationParam {
   name: string;
