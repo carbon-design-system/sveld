@@ -10,7 +10,6 @@ import type {
 import {
   getPropertyName,
   isIdentifier,
-  isObject,
   isLiteral,
   isObjectExpression,
   resolveStaticStringLiteral,
@@ -33,6 +32,7 @@ import {
 } from "./props";
 import { isBoundInNestedScope, isCalleeBoundInNestedScope } from "./scopes";
 import { sourceForExpression, sourceRangeFromNode } from "./source-position";
+import { readFunctionDeclarationParts } from "./type-resolution";
 import { importedCalleeBinding, importPath } from "./value-imports";
 import { findTrackedVariableType, findVariableJsDoc, resolveLocalVarJSDoc } from "./variable-jsdoc";
 
@@ -100,17 +100,6 @@ function hasGetter(objExpr: ObjectExpression, name: string): boolean {
   return objExpr.properties.some(
     (other) => other.type === "Property" && other.kind === "get" && getPropertyName(other.key) === name,
   );
-}
-
-function annotationText(
-  ctx: ParserContext,
-  owner: unknown,
-  field: "returnType" | "typeAnnotation",
-): string | undefined {
-  if (!isObject(owner) || !(field in owner)) return undefined;
-  const annotation = owner[field];
-  if (!annotation || typeof annotation !== "object" || !("typeAnnotation" in annotation)) return undefined;
-  return sourceForExpression(ctx, annotation.typeAnnotation);
 }
 
 function returnedValue(getter: FunctionExpression | undefined): Node | undefined {
@@ -208,10 +197,11 @@ function parseContextObjectProperties(
     // A method's `@param` and `@returns` count, as they would on a
     // function declaration.
     const jsdocSignature = !jsdoc?.type && fn ? jsdocFunctionValueType(jsdoc, fn) : undefined;
-    const annotated = accessor
+    const parts = accessor && readFunctionDeclarationParts(ctx, accessor);
+    const annotated = parts
       ? prop.kind === "get"
-        ? annotationText(ctx, accessor, "returnType")
-        : annotationText(ctx, accessor.params[0], "typeAnnotation")
+        ? parts.returnType
+        : parts.params[0]?.type
       : (jsdoc?.type ?? jsdocSignature);
     const described: VariableTypeInfo = annotated
       ? {
