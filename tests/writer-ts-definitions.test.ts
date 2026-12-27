@@ -244,6 +244,14 @@ describe("writerTsDefinition", () => {
   });
 });
 
+test("declares the type parameters a referenced one's constraint names", () => {
+  const def = getContextDefs({
+    generics: ["T, U, K", "T extends object, U, K extends keyof T"],
+    contexts: [{ key: "k", typeName: "KContext", properties: [{ name: "key", type: "K", optional: false }] }],
+  });
+  expect(def).toContain("export type KContext<T extends object, K extends keyof T> = {");
+});
+
 describe("a documented function's signature", () => {
   test.each([
     ["@type", "@type {(id: string) => number}\n * @param id - The id", "(id: string)", "number"],

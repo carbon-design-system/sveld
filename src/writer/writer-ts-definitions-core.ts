@@ -126,9 +126,20 @@ function getGenericParams(generics: ComponentDocApi["generics"]): Array<{ name: 
   }));
 }
 
-// Keeps only the generics `text` references, in declaration order.
+// Keeps only the generics `text` references, or the constraint of a
+// kept one does, in declaration order.
 function computeReferencedGenerics(generics: ComponentDocApi["generics"], text: string) {
-  const referenced = getGenericParams(generics).filter(({ name }) => containsWord(text, name));
+  const params = getGenericParams(generics);
+  const kept = new Set<string>();
+  const keepNamedIn = (typeText: string) => {
+    for (const { name, constraint } of params) {
+      if (kept.has(name) || !containsWord(typeText, name)) continue;
+      kept.add(name);
+      keepNamedIn(constraint);
+    }
+  };
+  keepNamedIn(text);
+  const referenced = params.filter(({ name }) => kept.has(name));
 
   if (referenced.length === 0) return { declSuffix: "", refSuffix: "" };
 
