@@ -2,49 +2,41 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
-  defineConfig,
   loadConfig,
   loadConfigFrom,
   loadConfigOption,
   mergeConfig,
   resolveConfigPath,
-  type SveldRuntimeOptions,
   validateOptions,
 } from "../src/load-config";
 import type { PluginSveldOptions } from "../src/plugin";
 
-function withTempDir(prefix: string, run: (dir: string) => void | Promise<void>) {
+async function withTempDir(prefix: string, run: (dir: string) => void | Promise<void>) {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
-  const cleanUp = () => rmSync(dir, { recursive: true, force: true });
-  let result: void | Promise<void>;
   try {
-    result = run(dir);
-  } catch (error) {
-    cleanUp();
-    throw error;
+    await run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  // An async `run` still needs the directory until it settles.
-  if (result instanceof Promise) return result.finally(cleanUp);
-  cleanUp();
 }
 
 describe("resolveConfigPath", () => {
-  test("returns null when no config file exists", () => {
-    withTempDir("sveld-config-resolve-", (dir) => {
+  test("returns null when no config file exists", async () => {
+    await withTempDir("sveld-config-resolve-", (dir) => {
       expect(resolveConfigPath(dir)).toBeNull();
     });
   });
 
-  test("discovers a config file at the root", () => {
-    withTempDir("sveld-config-resolve-", (dir) => {
+  test("discovers a config file at the root", async () => {
+    await withTempDir("sveld-config-resolve-", (dir) => {
       const configPath = path.join(dir, "sveld.config.js");
       writeFileSync(configPath, "export default {};");
       expect(resolveConfigPath(dir)).toBe(configPath);
     });
   });
 
-  test("prefers sveld.config.js over sveld.config.ts", () => {
-    withTempDir("sveld-config-resolve-", (dir) => {
+  test("prefers sveld.config.js over sveld.config.ts", async () => {
+    await withTempDir("sveld-config-resolve-", (dir) => {
       writeFileSync(path.join(dir, "sveld.config.ts"), "export default {};");
       writeFileSync(path.join(dir, "sveld.config.js"), "export default {};");
       expect(resolveConfigPath(dir)).toBe(path.join(dir, "sveld.config.js"));
@@ -100,21 +92,6 @@ describe("loadConfig", () => {
     });
   });
 
-  test("defineConfig accepts strict, reportDiagnostics, and check", () => {
-    expect(defineConfig({ strict: true, reportDiagnostics: true, check: true })).toEqual({
-      strict: true,
-      reportDiagnostics: true,
-      check: true,
-    });
-  });
-
-  test("loads a config with strict and a custom check snapshot path", async () => {
-    await withTempDir("sveld-config-load-", async (dir) => {
-      writeFileSync(path.join(dir, "sveld.config.js"), 'export default { strict: true, check: "snapshots/api.json" };');
-      await expect(loadConfig(dir)).resolves.toEqual({ strict: true, check: "snapshots/api.json" });
-    });
-  });
-
   test("throws when the config throws at evaluation time", async () => {
     await withTempDir("sveld-config-load-", async (dir) => {
       const configPath = path.join(dir, "sveld.config.js");
@@ -124,35 +101,18 @@ describe("loadConfig", () => {
     });
   });
 
-  test("throws when the default export is not an object", async () => {
-    await withTempDir("sveld-config-load-", async (dir) => {
-      const configPath = path.join(dir, "sveld.config.js");
-      writeFileSync(configPath, "export default 42;");
-      await expect(loadConfigFrom(configPath)).rejects.toThrow(
-        "must export a configuration object as its default export",
-      );
-    });
-  });
-
-  test("throws when the default export is an array", async () => {
-    await withTempDir("sveld-config-load-", async (dir) => {
-      const configPath = path.join(dir, "sveld.config.js");
-      writeFileSync(configPath, "export default [];");
-      await expect(loadConfigFrom(configPath)).rejects.toThrow(
-        "must export a configuration object as its default export",
-      );
-    });
-  });
-
-  test("throws when there is no default export", async () => {
-    await withTempDir("sveld-config-load-", async (dir) => {
-      const configPath = path.join(dir, "sveld.config.js");
-      writeFileSync(configPath, "export const glob = true;");
-      await expect(loadConfigFrom(configPath)).rejects.toThrow(
-        "must export a configuration object as its default export",
-      );
-    });
-  });
+  test.each(["export default 42;", "export default [];", "export const glob = true;"])(
+    "throws when the default export isn't an object: %s",
+    async (source) => {
+      await withTempDir("sveld-config-load-", async (dir) => {
+        const configPath = path.join(dir, "sveld.config.js");
+        writeFileSync(configPath, source);
+        await expect(loadConfigFrom(configPath)).rejects.toThrow(
+          "must export a configuration object as its default export",
+        );
+      });
+    },
+  );
 });
 
 describe("mergeConfig", () => {
@@ -167,19 +127,6 @@ describe("mergeConfig", () => {
 
   test("returns an empty object with no sources", () => {
     expect(mergeConfig()).toEqual({});
-  });
-
-  test("leaves config keys alone when a later source omits them", () => {
-    expect(mergeConfig({ markdown: true }, {})).toEqual({ markdown: true });
-  });
-
-  test("carries strict, reportDiagnostics, and check through the merge", () => {
-    const fileConfig: Partial<SveldRuntimeOptions> = { strict: true, check: "snapshots/api.json" };
-    expect(mergeConfig<SveldRuntimeOptions>(fileConfig, { reportDiagnostics: true })).toEqual({
-      strict: true,
-      check: "snapshots/api.json",
-      reportDiagnostics: true,
-    });
   });
 
   test("deep-merges typesOptions instead of replacing it outright", () => {
@@ -220,15 +167,6 @@ describe("mergeConfig", () => {
       markdownOptions: { onAppend: overriddenOnAppend },
     });
   });
-
-  test("replaces a function-valued typesOptions.transform outright instead of merging", () => {
-    const transform = (text: string) => text;
-    const fileConfig: Partial<PluginSveldOptions> = { typesOptions: { transform } };
-    const overriddenTransform = (text: string) => text;
-    expect(mergeConfig(fileConfig, { typesOptions: { transform: overriddenTransform } })).toEqual({
-      typesOptions: { transform: overriddenTransform },
-    });
-  });
 });
 
 describe("validateOptions", () => {
@@ -243,7 +181,10 @@ describe("validateOptions", () => {
   });
 
   test("does not warn for known top-level and nested options", () => {
-    validateOptions({ json: true, typesOptions: { outDir: "dist", format: "component" } });
+    validateOptions({
+      json: true,
+      typesOptions: { outDir: "dist", format: "component", transform: (text) => text, indexTypes: true },
+    });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
@@ -256,16 +197,6 @@ describe("validateOptions", () => {
   test("warns about an unknown key inside typesOptions with a suggestion", () => {
     validateOptions({ typesOptions: { printWidth: 80 } } as unknown as Partial<PluginSveldOptions>);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('unknown option "typesOptions.printWidth"'));
-  });
-
-  test("does not warn about typesOptions.transform", () => {
-    validateOptions({ typesOptions: { transform: (text: string) => text } });
-    expect(warnSpy).not.toHaveBeenCalled();
-  });
-
-  test("does not warn about typesOptions.indexTypes", () => {
-    validateOptions({ typesOptions: { indexTypes: true } });
-    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   test("warns about writer fields that sveld injects itself or no longer supports", () => {

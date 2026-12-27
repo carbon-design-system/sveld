@@ -1,7 +1,7 @@
 // @reads package.json
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { sveld } from "../src/sveld";
 import { buildComponentApiDocument } from "../src/writer/document-model";
 import { mockComponentDocApi } from "./test-brands";
@@ -9,6 +9,11 @@ import { mockComponentDocApi } from "./test-brands";
 const ENTRY_ERROR = /entry/i;
 const INPUT_RENAMED_ERROR = /renamed to `entry`/;
 const CONFIG_PATH_ERROR = /`config` takes `true` or `false`/;
+
+function writeSnapshot(file: string, name: string) {
+  const component = mockComponentDocApi(name, `${name}.svelte`);
+  writeFileSync(file, JSON.stringify(buildComponentApiDocument(new Map([[name, component]]))));
+}
 
 describe("sveld() entry resolution failures", () => {
   let dir: string;
@@ -47,37 +52,26 @@ describe("sveld() entry resolution failures", () => {
 });
 
 describe("sveld() check", () => {
-  // `getSvelteEntry` resolves `entry` against `process.cwd()`, so the fixture
-  // lives under cwd and is referenced by its relative directory name.
-  let absoluteDir: string;
-  let relativeDir: string;
-
+  let dir: string;
   let entry: string;
 
   beforeEach(() => {
-    absoluteDir = mkdtempSync(join(process.cwd(), "sveld-check-"));
-    relativeDir = basename(absoluteDir);
-    entry = join(relativeDir, "index.js");
+    dir = mkdtempSync(join(tmpdir(), "sveld-check-"));
+    entry = join(dir, "index.js");
+    writeFileSync(join(dir, "Button.svelte"), "<script>\n  export let label;\n</script>\n<button>{label}</button>\n");
     writeFileSync(
-      join(absoluteDir, "Button.svelte"),
-      "<script>\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
-    writeFileSync(
-      join(absoluteDir, "index.js"),
+      join(dir, "index.js"),
       'import Button from "./Button.svelte";\n\nexport { Button };\nexport default Button;\n',
     );
   });
 
   afterEach(() => {
-    rmSync(absoluteDir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   });
 
   test("populates result.check when a snapshot exists", async () => {
-    const snapshotFile = join(relativeDir, "COMPONENT_API.json");
-    const snapshot = buildComponentApiDocument(
-      new Map([["Button", mockComponentDocApi("Button", "Button.svelte", { props: [] })]]),
-    );
-    writeFileSync(join(absoluteDir, "COMPONENT_API.json"), JSON.stringify(snapshot));
+    const snapshotFile = join(dir, "COMPONENT_API.json");
+    writeSnapshot(snapshotFile, "Button");
 
     const result = await sveld({ entry, types: false, check: snapshotFile });
 
@@ -104,23 +98,21 @@ describe("sveld() check", () => {
   });
 
   test("returns exactly the document the json writer writes", async () => {
-    const outFile = join(relativeDir, "api.json");
+    const outFile = join(dir, "api.json");
     const result = await sveld({ entry, types: false, json: true, jsonOptions: { outFile } });
 
-    expect(result.document).toEqual(JSON.parse(readFileSync(join(absoluteDir, "api.json"), "utf8")));
+    expect(result.document).toEqual(JSON.parse(readFileSync(outFile, "utf8")));
   });
 });
 
 describe("sveld() exitCode and errors", () => {
-  let absoluteDir: string;
-  let relativeDir: string;
+  let dir: string;
   let entry: string;
   let previousExitCode: number | string | null | undefined;
 
   beforeEach(() => {
-    absoluteDir = mkdtempSync(join(process.cwd(), "sveld-exitcode-"));
-    relativeDir = basename(absoluteDir);
-    entry = join(relativeDir, "index.js");
+    dir = mkdtempSync(join(tmpdir(), "sveld-exitcode-"));
+    entry = join(dir, "index.js");
     previousExitCode = process.exitCode;
     process.exitCode = 0;
     jest.spyOn(console, "error").mockImplementation(() => {});
@@ -128,16 +120,16 @@ describe("sveld() exitCode and errors", () => {
 
   afterEach(() => {
     process.exitCode = previousExitCode;
-    rmSync(absoluteDir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
     jest.restoreAllMocks();
   });
 
   test("never mutates process.exitCode, even with strict diagnostics", async () => {
     writeFileSync(
-      join(absoluteDir, "Phantom.svelte"),
+      join(dir, "Phantom.svelte"),
       "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
     );
-    writeFileSync(join(absoluteDir, "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
+    writeFileSync(join(dir, "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
 
     const result = await sveld({ entry, types: false, strict: true });
 
@@ -146,28 +138,21 @@ describe("sveld() exitCode and errors", () => {
   });
 
   test("result.exitCode is 1 when a component fails to parse", async () => {
-    writeFileSync(join(absoluteDir, "Broken.svelte"), "<script>\n  export let label = ;\n</script>\n");
-    writeFileSync(join(absoluteDir, "index.js"), 'export { default as Broken } from "./Broken.svelte";\n');
+    writeFileSync(join(dir, "Broken.svelte"), "<script>\n  export let label = ;\n</script>\n");
+    writeFileSync(join(dir, "index.js"), 'export { default as Broken } from "./Broken.svelte";\n');
 
     const result = await sveld({ entry, types: false });
 
-    expect(result.errors).toHaveLength(1);
+    expect(result.errors.map((error) => error.filePath)).toEqual([expect.stringContaining("Broken.svelte")]);
     expect(result.exitCode).toBe(1);
     expect(result.failures).toEqual(["parse-error"]);
   });
 
   test("result.exitCode is 1 when --check finds a breaking change", async () => {
-    writeFileSync(join(absoluteDir, "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    writeFileSync(join(absoluteDir, "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    const snapshotFile = join(relativeDir, "COMPONENT_API.json");
-    const snapshot = buildComponentApiDocument(
-      new Map([["Button", mockComponentDocApi("Button", "Button.svelte", { props: [] })]]),
-    );
-    writeFileSync(join(absoluteDir, "COMPONENT_API.json"), JSON.stringify(snapshot));
-    writeFileSync(
-      join(absoluteDir, "Button.svelte"),
-      "<script>\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
+    writeFileSync(join(dir, "index.js"), 'export { default as Button } from "./Button.svelte";\n');
+    const snapshotFile = join(dir, "COMPONENT_API.json");
+    writeSnapshot(snapshotFile, "Button");
+    writeFileSync(join(dir, "Button.svelte"), "<script>\n  export let label;\n</script>\n<button>{label}</button>\n");
 
     const result = await sveld({ entry, types: false, check: snapshotFile });
 
@@ -176,13 +161,10 @@ describe("sveld() exitCode and errors", () => {
   });
 
   test("result.exitCode honors checkLevel, like the CLI", async () => {
-    writeFileSync(join(absoluteDir, "Button.svelte"), "<script>\n  export let label = 'a';\n</script>\n");
-    writeFileSync(join(absoluteDir, "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    const snapshotFile = join(relativeDir, "COMPONENT_API.json");
-    const snapshot = buildComponentApiDocument(
-      new Map([["Button", mockComponentDocApi("Button", "Button.svelte", { props: [] })]]),
-    );
-    writeFileSync(join(absoluteDir, "COMPONENT_API.json"), JSON.stringify(snapshot));
+    writeFileSync(join(dir, "Button.svelte"), "<script>\n  export let label = 'a';\n</script>\n");
+    writeFileSync(join(dir, "index.js"), 'export { default as Button } from "./Button.svelte";\n');
+    const snapshotFile = join(dir, "COMPONENT_API.json");
+    writeSnapshot(snapshotFile, "Button");
 
     // An optional prop added is a minor bump: passes by default, fails at checkLevel "minor".
     expect((await sveld({ entry, types: false, check: snapshotFile })).exitCode).toBe(0);
@@ -191,33 +173,17 @@ describe("sveld() exitCode and errors", () => {
 
   test("result.exitCode is 1, with both failures, when a breaking check and strict diagnostics both apply", async () => {
     writeFileSync(
-      join(absoluteDir, "Phantom.svelte"),
+      join(dir, "Phantom.svelte"),
       "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
     );
-    writeFileSync(join(absoluteDir, "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
-    const snapshotFile = join(relativeDir, "COMPONENT_API.json");
-    const snapshot = buildComponentApiDocument(
-      new Map([["Phantom", mockComponentDocApi("Phantom", "Phantom.svelte", { props: [] })]]),
-    );
-    writeFileSync(join(absoluteDir, "COMPONENT_API.json"), JSON.stringify(snapshot));
+    writeFileSync(join(dir, "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
+    const snapshotFile = join(dir, "COMPONENT_API.json");
+    writeSnapshot(snapshotFile, "Phantom");
 
     const result = await sveld({ entry, types: false, check: snapshotFile, strict: true });
 
     expect(result.check?.bump).toBe("major");
     expect(result.exitCode).toBe(1);
     expect(result.failures).toEqual(["breaking-change", "diagnostics"]);
-  });
-
-  test("result.errors is populated for a component that fails to parse", async () => {
-    writeFileSync(
-      join(absoluteDir, "Broken.svelte"),
-      "<script>\n  export let label = ;\n</script>\n<button>{label}</button>\n",
-    );
-    writeFileSync(join(absoluteDir, "index.js"), 'export { default as Broken } from "./Broken.svelte";\n');
-
-    const result = await sveld({ entry, types: false });
-
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toEqual(expect.objectContaining({ filePath: expect.stringContaining("Broken.svelte") }));
   });
 });
