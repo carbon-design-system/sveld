@@ -496,6 +496,13 @@ describe("ComponentParser", () => {
     expect(pending?.pendingContextKeyCandidates).toBeUndefined();
   });
 
+  test("keeps an unannotated optional parameter of an exported function optional", () => {
+    const result = parse(`<script lang="ts">
+      export function f(x?, ...rest) {}
+    </script>`);
+    expect(result.props[0].type).toBe("(x?: any, ...rest: any[]) => void");
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);

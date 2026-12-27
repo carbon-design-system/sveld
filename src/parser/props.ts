@@ -695,10 +695,7 @@ function inferParamsFromNode({ params }: FunctionNode): string {
 // Only for a function that is itself the value (an `export function`,
 // a context member), not a prop's default.
 export function inferFunctionValueType(ctx: ParserContext, node: FunctionNode): string {
-  const returnType = inferFunctionValueReturnType(node);
-  const annotated = buildFunctionDeclarationSignature(ctx, node, returnType);
-  if (annotated.hasAnnotations) return annotated.signature;
-  return `(${untypedParamList(node)}) => ${returnType}`;
+  return buildFunctionDeclarationSignature(ctx, node, inferFunctionValueReturnType(node)).signature;
 }
 
 function untypedParamList(node: FunctionNode): string {
