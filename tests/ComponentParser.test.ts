@@ -511,6 +511,22 @@ describe("ComponentParser", () => {
     expect(result.props[0].type).toBe("Regexp");
   });
 
+  test("an `@internal` typedef name with regex characters is matched as text", () => {
+    const parseTypedef = (name: string) =>
+      parse(`<script>
+        /**
+         * @internal
+         * @typedef {string} ${name}
+         */
+        /** @type {Foo} */
+        export let a;
+      </script>`).diagnostics?.filter((diagnostic) => diagnostic.kind === "internal-typedef-referenced");
+
+    expect(parseTypedef("Foo(") ?? []).toEqual([]);
+    expect(parseTypedef("F.o") ?? []).toEqual([]);
+    expect(parseTypedef("Foo")).toHaveLength(1);
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);

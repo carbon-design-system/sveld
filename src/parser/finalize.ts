@@ -480,18 +480,13 @@ function recordInternalTypedefReferences(
     contexts: ComponentContext[];
   },
 ) {
-  const internalTypedefMatchers = output.typedefs
-    .filter((typedef) => typedef.internal)
-    .map((typedef) => {
-      const name = typedef.name.split("<")[0];
-      return { name, regex: new RegExp(`\\b${name}\\b`) };
-    });
-  if (internalTypedefMatchers.length === 0) return;
+  const internalNames = output.typedefs.filter(({ internal }) => internal).map(({ name }) => name.split("<")[0]);
+  if (internalNames.length === 0) return;
 
   const scanForInternalReference = (referencingName: string, typeText: string | undefined, source?: SourceRange) => {
     if (!typeText) return;
-    for (const { name: internalName, regex } of internalTypedefMatchers) {
-      if (!regex.test(typeText)) continue;
+    for (const internalName of internalNames) {
+      if (!containsWord(typeText, internalName)) continue;
       recordDiagnostic(
         ctx,
         "internal-typedef-referenced",
