@@ -33,6 +33,12 @@ describe("renderComponentsToMarkdown (entry exports)", () => {
     expect(output).toContain('| Theme | <code>type</code> | <code>"light" &#124; "dark"</code> | -- |');
   });
 
+  test("leaves out an `@internal` export", () => {
+    const secret: EntryExports[number] = { name: "SECRET", kind: "const", isTypeOnly: false, internal: true };
+    expect(render(new Map(), [...entryExports, secret])).not.toContain("SECRET");
+    expect(render(new Map(), [secret])).not.toContain("## Exports");
+  });
+
   test("flattens multi-line types onto a single table row", () => {
     const output = render(new Map(), [
       { name: "ThemeConfig", kind: "interface", type: "{\n  theme: Theme;\n  persist: boolean;\n}", isTypeOnly: true },

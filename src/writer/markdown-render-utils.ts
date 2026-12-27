@@ -41,11 +41,10 @@ export function renderComponentsToMarkdown(
   document.append("h2", "Components").tableOfContents();
   document.append("divider");
 
-  if (entryExports && entryExports.length > 0) {
-    renderExports(document, entryExports);
-  }
+  const api = buildComponentApiDocument(components, { entryExports });
+  if (api.exports) renderExports(document, api.exports);
 
-  for (const component of buildComponentApiDocument(components).components) {
+  for (const component of api.components) {
     renderComponentToMarkdown(document, component);
   }
 }
@@ -53,7 +52,7 @@ export function renderComponentsToMarkdown(
 export function renderComponentIndexToMarkdown(
   document: MarkdownRenderTarget,
   components: ComponentDocApi[],
-  entryExports?: EntryExports,
+  entryExports: EntryExports | undefined,
 ) {
   document.append("h1", "Component Index");
   document.append("h2", "Components");
@@ -63,9 +62,7 @@ export function renderComponentIndexToMarkdown(
   document.append("raw", "\n");
   document.append("divider");
 
-  if (entryExports && entryExports.length > 0) {
-    renderExports(document, entryExports);
-  }
+  if (entryExports) renderExports(document, entryExports);
 }
 
 function renderExports(document: MarkdownRenderTarget, entryExports: EntryExports) {
