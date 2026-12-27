@@ -487,6 +487,14 @@ describe("watch mode (createSveldBundle)", () => {
   });
 });
 
+async function waitFor(condition: () => boolean) {
+  for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
+    // eslint-disable-next-line no-await-in-loop -- polling; each check must see the previous wait.
+    await Bun.sleep(20);
+  }
+  expect(condition()).toBe(true);
+}
+
 describe("pluginSveld watch option", () => {
   test("defaults to build-only apply when watch is not set", () => {
     expect(pluginSveld().apply).toBe("build");
@@ -517,14 +525,6 @@ describe("pluginSveld watch option", () => {
       expect(readFileSync(dtsPath, "utf8")).toContain("primary?: boolean");
 
       /** Waits out the debounce and the serial flush queue. */
-      const waitFor = async (condition: () => boolean) => {
-        for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
-          // eslint-disable-next-line no-await-in-loop -- polling; each check must see the previous wait.
-          await Bun.sleep(20);
-        }
-        expect(condition()).toBe(true);
-      };
-
       // A flush whose write fails (the output dir is now a file) is logged, not thrown.
       rmSync(outDir, { recursive: true, force: true });
       writeFileSync(outDir, "");
@@ -564,6 +564,29 @@ describe("pluginSveld watch option", () => {
         "sveld: failed to generate initial types in watch mode:",
         expect.anything(),
       );
+    } finally {
+      errorSpy.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("pluginSveld after a failed first build", () => {
+  test("generates once a change fixes it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sveld-watch-retry-"));
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const entry = join(dir, "index.js");
+      const outDir = join(dir, "types");
+      writeFileSync(join(dir, "Button.svelte"), BUTTON);
+      writeFileSync(entry, "export {");
+      const plugin = pluginSveld({ entry, watch: true, quiet: true, typesOptions: { outDir } });
+      await plugin.buildStart();
+      expect(existsSync(join(outDir, "index.d.ts"))).toBe(false);
+
+      writeFileSync(entry, 'export { default as Button } from "./Button.svelte";\n');
+      plugin.watchChange?.(entry);
+      await waitFor(() => existsSync(join(outDir, "index.d.ts")));
     } finally {
       errorSpy.mockRestore();
       rmSync(dir, { recursive: true, force: true });

@@ -116,7 +116,7 @@ export function createSerialQueue(run: () => Promise<void>): () => void {
 export default function pluginSveld(opts?: PluginSveldOptions): SveldPlugin {
   const watch = opts?.watch === true;
   let result: GenerateBundleResult;
-  let input: string | null;
+  let input: string | null = null;
   // Hooks read this, not `opts`, so a config file loaded in
   // `buildStart` applies.
   let mergedOpts: PluginSveldOptions = opts ?? {};
@@ -126,8 +126,28 @@ export default function pluginSveld(opts?: PluginSveldOptions): SveldPlugin {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pending = new Set<string>();
 
+  // The first build, which a change that arrives meanwhile waits for.
+  let initialBuild: Promise<void> | undefined;
+
+  // The initial output, from `buildStart` since `vite dev` never fires
+  // generateBundle/writeBundle. A failure must not crash the dev server.
+  const buildFromScratch = async (entry: string) => {
+    try {
+      bundle = await createSveldBundle(entry, mergedOpts.glob === true, toGenerateBundleOptions(mergedOpts));
+      await writeOutput(bundle.result, mergedOpts, entry);
+    } catch (error) {
+      console.error("sveld: failed to generate initial types in watch mode:", error);
+    }
+  };
+
   const runFlush = async () => {
-    if (bundle == null || input == null || pending.size === 0) return;
+    await initialBuild;
+    if (input == null || pending.size === 0) return;
+    if (bundle == null) {
+      // The first build failed, so there's nothing to update yet.
+      pending.clear();
+      return buildFromScratch(input);
+    }
     const changed = Array.from(pending);
     pending.clear();
     try {
@@ -141,7 +161,7 @@ export default function pluginSveld(opts?: PluginSveldOptions): SveldPlugin {
   const flush = createSerialQueue(runFlush);
 
   const scheduleUpdate = (id: string) => {
-    if (!watch || bundle == null || !WATCH_RELEVANT_EXT_REGEX.test(id)) return;
+    if (!watch || input == null || !WATCH_RELEVANT_EXT_REGEX.test(id)) return;
     pending.add(id);
     clearTimeout(timer);
     timer = setTimeout(flush, WATCH_DEBOUNCE_MS);
@@ -170,14 +190,8 @@ export default function pluginSveld(opts?: PluginSveldOptions): SveldPlugin {
       setQuiet(mergedOpts.quiet === true);
       input = getSvelteEntry(mergedOpts.entry);
       if (watch && input != null) {
-        // The initial output, here since `vite dev` never fires
-        // generateBundle/writeBundle. A failure must not crash the dev server.
-        try {
-          bundle = await createSveldBundle(input, mergedOpts.glob === true, toGenerateBundleOptions(mergedOpts));
-          await writeOutput(bundle.result, mergedOpts, input);
-        } catch (error) {
-          console.error("sveld: failed to generate initial types in watch mode:", error);
-        }
+        initialBuild = buildFromScratch(input);
+        await initialBuild;
       }
     },
     async generateBundle() {
