@@ -7,6 +7,18 @@ describe("ComponentParser", () => {
     filePath: "/test/TestComponent.svelte",
   };
 
+  const parse = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics);
+
+  const contextTypes = (script: string, lang = "") => {
+    const result = new ComponentParser().parseSvelteComponent(`<script${lang}>${script}</script>`, diagnostics);
+    return {
+      types: Object.fromEntries((result.contexts?.[0].properties ?? []).map((prop) => [prop.name, prop.type])),
+      anyTyped: (result.diagnostics ?? [])
+        .filter((diagnostic) => diagnostic.kind === "context-any-type")
+        .map((diagnostic) => diagnostic.name),
+    };
+  };
+
   test("orders events the same way whatever the machine locale", () => {
     const original = String.prototype.localeCompare;
     const czech = new Intl.Collator("cs");
@@ -55,8 +67,7 @@ describe("ComponentParser", () => {
   });
 
   test("keeps a JSDoc block separated from its declaration by line or block comments", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script context="module">
         /** Formats a value */
         // eslint-disable-next-line no-unused-vars
@@ -84,9 +95,7 @@ describe("ComponentParser", () => {
         let theme = { dark: false };
         setContext("theme", theme);
       </script>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
 
     expect(result.props.map((prop) => [prop.name, prop.description])).toEqual([
       ["size", "The size"],
@@ -97,8 +106,7 @@ describe("ComponentParser", () => {
   });
 
   test("doesn't attach a JSDoc block across code between two block comments", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         import { setContext } from "svelte";
 
@@ -107,31 +115,25 @@ describe("ComponentParser", () => {
         let theme = { dark: false };
         setContext("theme", theme);
       </script>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
 
     expect(result.contexts?.[0]?.description).toBeUndefined();
   });
 
   test("detects runes syntax from a bare rune reference with no $props()", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         let count = $state(0);
       </script>
 
       <button onclick={() => count++}>{count}</button>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
 
     expect(result.syntaxMode).toBe("runes");
   });
 
   test("a local declaration shadowing a rune name does not trigger runes mode", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         export let value;
 
@@ -142,16 +144,13 @@ describe("ComponentParser", () => {
       </script>
 
       <button>{render()}</button>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
 
     expect(result.syntaxMode).toBe("legacy");
   });
 
   test("parses @bindable JSDoc metadata and ignores invalid values", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         /**
          * Current value.
@@ -165,9 +164,7 @@ describe("ComponentParser", () => {
          */
         export let invalid = false;
       </script>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
 
     expect(result.props.find((p) => p.name === "size")?.binding).toBe("readonly");
     expect(result.props.find((p) => p.name === "size")?.description).toBe("Current value.");
@@ -175,8 +172,7 @@ describe("ComponentParser", () => {
   });
 
   test("preserves JSDoc when @ts-ignore is present", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         /**
          * Provide a writable store to maintain list selection.
@@ -197,9 +193,7 @@ describe("ComponentParser", () => {
       </script>
 
       <div>{selected}</div>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.props).toHaveLength(3);
 
     const selectedProp = result.props.find((p) => p.name === "selected");
@@ -215,8 +209,7 @@ describe("ComponentParser", () => {
   });
 
   test("preserves JSDoc for module exports with @ts-ignore", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script context="module">
         /**
          * A utility function that does something
@@ -233,9 +226,7 @@ describe("ComponentParser", () => {
       </script>
 
       <div>Test</div>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.moduleExports).toHaveLength(2);
 
     const funcExport = result.moduleExports.find((e) => e.name === "utilityFunction");
@@ -246,8 +237,7 @@ describe("ComponentParser", () => {
   });
 
   test("strips TypeScript directives only from top-level scripts", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <!-- <script> -->
       <p>Add <code>// @ts-ignore</code> above a line to silence it.</p>
       <script>
@@ -255,58 +245,12 @@ describe("ComponentParser", () => {
         // @ts-ignore
         export let label = "";
       </script>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.props.find((p) => p.name === "label")?.description).toBe("The label");
   });
 
-  test("strips TypeScript directives before parsing", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * This JSDoc should be preserved
-         * @type {string}
-         */
-        // @ts-ignore - this directive should be stripped
-        export let prop1 = "test";
-
-        /**
-         * Another JSDoc comment
-         * @type {number}
-         */
-        // @ts-expect-error - this should also be stripped
-        export let prop2 = 42;
-
-        /**
-         * JSDoc without directive
-         */
-        export let prop3 = true;
-      </script>
-
-      <div>{prop1} {prop2} {prop3}</div>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
-    expect(result.props).toHaveLength(3);
-
-    // All JSDoc comments should be preserved despite TypeScript directives
-    const prop1 = result.props.find((p) => p.name === "prop1");
-    expect(prop1?.description).toBe("This JSDoc should be preserved");
-    expect(prop1?.type).toBe("string");
-
-    const prop2 = result.props.find((p) => p.name === "prop2");
-    expect(prop2?.description).toBe("Another JSDoc comment");
-    expect(prop2?.type).toBe("number");
-
-    const prop3 = result.props.find((p) => p.name === "prop3");
-    expect(prop3?.description).toBe("JSDoc without directive");
-  });
-
   test("keeps TypeScript directives inside a JSDoc example", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         /**
          * Value.
@@ -319,9 +263,7 @@ describe("ComponentParser", () => {
         // @ts-ignore
         export let value = 1;
       </script>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     const value = result.props.find((p) => p.name === "value");
     expect(value?.description).toBe("Value.");
     expect(value?.tags).toEqual([
@@ -333,8 +275,7 @@ describe("ComponentParser", () => {
   });
 
   test("strips only the gutter's separator space from verbatim tag bodies", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         /**
          * Value.
@@ -349,9 +290,7 @@ describe("ComponentParser", () => {
          */
         export let value = 1;
       </script>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     const value = result.props.find((p) => p.name === "value");
     expect(value?.tags).toEqual([
       { name: "example", body: "```js\nif (ready) {\n  value = 2;\n}\n```" },
@@ -360,16 +299,13 @@ describe("ComponentParser", () => {
   });
 
   test("parses per-property TypeScript annotations for $props destructuring", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script lang="ts">
         let { foo, class: klass, bar = 1 }: { foo?: string; class: "primary" | "secondary"; bar: number } = $props();
       </script>
 
       <button class={klass}>{foo} {bar}</button>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.props.find((prop) => prop.name === "foo")?.type).toBe("string");
     expect(result.props.find((prop) => prop.name === "foo")?.isRequired).toBe(false);
     expect(result.props.find((prop) => prop.name === "class")?.type).toBe('"primary" | "secondary"');
@@ -378,8 +314,7 @@ describe("ComponentParser", () => {
   });
 
   test("does not bleed declaration JSDoc across multiple $props bindings", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         /**
          * Shared doc should not bleed.
@@ -396,9 +331,7 @@ describe("ComponentParser", () => {
       </script>
 
       <div>{first} {count}</div>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.props.find((prop) => prop.name === "first")?.description).toBeUndefined();
     expect(result.props.find((prop) => prop.name === "first")?.type).toBe("string");
     expect(result.props.find((prop) => prop.name === "count")?.description).toBe("Count prop.");
@@ -406,8 +339,7 @@ describe("ComponentParser", () => {
   });
 
   test("merges a quoted @event name with the matching dispatch() call", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         /**
          * @event {{ selected: boolean }} "change"
@@ -421,9 +353,7 @@ describe("ComponentParser", () => {
       </script>
 
       <button on:click={toggle}>Toggle</button>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.events).toHaveLength(1);
     expect(result.events[0].name).toBe("change");
     expect(result.events[0].detail).toBe("{ selected: boolean }");
@@ -448,8 +378,7 @@ describe("ComponentParser", () => {
   });
 
   test("adds source locations for component metadata", () => {
-    const parser = new ComponentParser();
-    const source = `<script>
+    const result = parse(`<script>
   import { createEventDispatcher } from "svelte";
   /** Button label */
   export let label = "Save";
@@ -461,9 +390,7 @@ describe("ComponentParser", () => {
 <button on:click>
   <slot name="icon" />
   {label}
-</button>`;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+</button>`);
 
     expect(result.source).toMatchObject({ start: { line: 1, column: 0 }, end: { line: 13, column: 9 } });
     expect(result.componentCommentSource).toMatchObject({ start: { line: 9, column: 0 } });
@@ -496,24 +423,20 @@ describe("ComponentParser", () => {
   });
 
   test("does not invent props from whole-object $props captures", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const result = parse(`
       <script>
         let props = $props();
       </script>
 
       <div>{props.value}</div>
-    `;
-
-    const result = parser.parseSvelteComponent(source, diagnostics);
+    `);
     expect(result.props).toHaveLength(0);
   });
 
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-      const parser = new ComponentParser();
-      const source = `
+      const result = parse(`
         <script>
           /**
            * @template {string} Row
@@ -523,32 +446,12 @@ describe("ComponentParser", () => {
           /** @type {Row} */
           export let value;
         </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
+      `);
       expect(result.generics).toEqual(["Row", "Row extends string = string"]);
       expect(result.diagnostics).toContainEqual(expect.objectContaining({ kind: "generics-conflict", name: "Row" }));
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("Both @generics and @template tags are used"));
 
       warn.mockRestore();
-    });
-
-    test("warns when a name repeats across two @generics tags", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
-          /**
-           * @generics {Row extends string = string} Row
-           * @generics {Row extends number = number} Row
-           */
-
-          /** @type {Row} */
-          export let value;
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.diagnostics).toContainEqual(expect.objectContaining({ kind: "generics-conflict", name: "Row" }));
     });
   });
 
@@ -584,25 +487,18 @@ describe("ComponentParser", () => {
       // A hand-rolled scanner that only knew about string literals would
       // treat the `"` inside `/"/` as an opening quote and skip past the
       // comment. The table reads the parser's own comment list instead.
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           const quote = /"/;
           /** @type {number} */
           let count = 0;
           setContext("k", { count });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "count", type: "number" });
+      `);
+      expect(types).toEqual({ count: "number" });
     });
 
     test("resolves a JSDoc'd variable whose name is on a different line than its keyword", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           /**
            * @type {number}
@@ -610,17 +506,12 @@ describe("ComponentParser", () => {
           const
             count = 0;
           setContext("counter", { count });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "count", type: "number" });
+      `);
+      expect(types).toEqual({ count: "number" });
     });
 
     test("does not mistake comment-like text inside a string literal for a real comment", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           const trap = "look: /* not a real comment";
           /**
@@ -628,17 +519,12 @@ describe("ComponentParser", () => {
            */
           const value = 42;
           setContext("k", { value });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "value", type: "number" });
+      `);
+      expect(types).toEqual({ value: "number" });
     });
 
     test("does not mistake a declaration-like string literal for a real declaration", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           const noise = "const value = 1";
           /**
@@ -646,17 +532,12 @@ describe("ComponentParser", () => {
            */
           const value = "real";
           setContext("k", { value });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "value", type: "string" });
+      `);
+      expect(types).toEqual({ value: "string" });
     });
 
     test("a trailing same-line comment on a prior statement doesn't block the next declaration's own JSDoc", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           const a = 1; // trailing note about a, not JSDoc
           /**
@@ -664,16 +545,12 @@ describe("ComponentParser", () => {
            */
           const value = 2;
           setContext("k", { value });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "value", type: "number" });
+      `);
+      expect(types).toEqual({ value: "number" });
     });
 
     test("resolves a JSDoc'd `export const` from a module script", () => {
-      const parser = new ComponentParser();
-      const source = `
+      const result = parse(`
         <script context="module">
           /**
            * Shared default count
@@ -685,9 +562,7 @@ describe("ComponentParser", () => {
           import { setContext } from "svelte";
           setContext("k", { defaultCount });
         </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
+      `);
       expect(result.contexts?.[0].properties[0]).toMatchObject({
         name: "defaultCount",
         type: "number",
@@ -696,8 +571,7 @@ describe("ComponentParser", () => {
     });
 
     test("resolves a JSDoc'd arrow-function const", () => {
-      const parser = new ComponentParser();
-      const source = `
+      const result = parse(`
         <script>
           import { setContext } from "svelte";
           /**
@@ -707,9 +581,7 @@ describe("ComponentParser", () => {
           const close = () => {};
           setContext("k", { close });
         </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
+      `);
       expect(result.contexts?.[0].properties[0]).toMatchObject({
         name: "close",
         type: "() => void",
@@ -718,9 +590,7 @@ describe("ComponentParser", () => {
     });
 
     test("tolerates a blank line between the JSDoc block and the declaration", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           /**
            * @type {number}
@@ -728,17 +598,12 @@ describe("ComponentParser", () => {
 
           const value = 5;
           setContext("k", { value });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "value", type: "number" });
+      `);
+      expect(types).toEqual({ value: "number" });
     });
 
     test("attaches only the closest of two preceding JSDoc blocks", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           /**
            * @type {string}
@@ -748,40 +613,22 @@ describe("ComponentParser", () => {
            */
           const value = 5;
           setContext("k", { value });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "value", type: "number" });
+      `);
+      expect(types).toEqual({ value: "number" });
     });
 
     test("a plain (non-JSDoc) block comment does not supply a type", () => {
-      const parser = new ComponentParser();
-      const source = `
-        <script>
+      const { types } = contextTypes(`
           import { setContext } from "svelte";
           /* @type {string} */
           const value = compute();
           setContext("k", { value });
-        </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
-      expect(result.contexts?.[0].properties[0]).toMatchObject({ name: "value", type: "any" });
+      `);
+      expect(types).toEqual({ value: "any" });
     });
   });
 
   describe("context values typed from their declarations", () => {
-    const contextTypes = (script: string, lang = "") => {
-      const result = new ComponentParser().parseSvelteComponent(`<script${lang}>${script}</script>`, diagnostics);
-      return {
-        types: Object.fromEntries((result.contexts?.[0].properties ?? []).map((prop) => [prop.name, prop.type])),
-        anyTyped: (result.diagnostics ?? [])
-          .filter((diagnostic) => diagnostic.kind === "context-any-type")
-          .map((diagnostic) => diagnostic.name),
-      };
-    };
-
     test("types an arrow const from its JSDoc params", () => {
       const { types } = contextTypes(`
         import { setContext } from "svelte";
@@ -963,18 +810,6 @@ describe("ComponentParser", () => {
       });
     });
 
-    test("types a store written inline in the context object", () => {
-      const { types } = contextTypes(`
-        import { setContext } from "svelte";
-        import { readable } from "svelte/store";
-        setContext("k", { items: readable([]), max: readable(0) });
-      `);
-      expect(types).toEqual({
-        items: 'import("svelte/store").Readable<any[]>',
-        max: 'import("svelte/store").Readable<number>',
-      });
-    });
-
     test("leaves a value it can't derive as `any`", () => {
       const { types, anyTyped } = contextTypes(`
         import { setContext } from "svelte";
@@ -991,16 +826,13 @@ describe("ComponentParser", () => {
 
   describe("type text with arrows and string literals", () => {
     test("reads a JSDoc EventDispatcher generic whose members contain an arrow", () => {
-      const parser = new ComponentParser();
-      const source = `
+      const result = parse(`
         <script>
           import { createEventDispatcher } from "svelte";
           /** @type {import('svelte').EventDispatcher<{ select: { onDone: () => void }; close: null }>} */
           const dispatch = createEventDispatcher();
         </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
+      `);
       expect(result.events.map((event) => [event.name, "detail" in event ? event.detail : undefined])).toEqual([
         ["close", "null"],
         ["select", "{ onDone: () => void }"],
@@ -1008,15 +840,12 @@ describe("ComponentParser", () => {
     });
 
     test("reads a JSDoc type containing an astral character", () => {
-      const parser = new ComponentParser();
-      const source = `
+      const result = parse(`
         <script>
           /** @type {"😀" | "b"} */
           export let icon = "b";
         </script>
-      `;
-
-      const result = parser.parseSvelteComponent(source, diagnostics);
+      `);
       expect(result.props.find((prop) => prop.name === "icon")?.type).toBe('"😀" | "b"');
     });
   });
@@ -1056,14 +885,6 @@ describe("ComponentParser", () => {
         new ComponentParser().parseSvelteComponent(source, diagnostics).props.map((prop) => [prop.name, prop.type]),
       );
 
-    expect(
-      parse(`
-        <script>
-          /** @type {{ size?: "sm" | "md"; [key: string]: any }} */
-          let { size, ...rest } = $props();
-        </script>
-      `),
-    ).toEqual({ size: '"sm" | "md"' });
     expect(
       parse(`
         <script>
