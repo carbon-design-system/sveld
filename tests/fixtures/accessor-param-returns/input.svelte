@@ -71,7 +71,7 @@
   }
 
   /**
-   * Function with only @param, no @returns (should default to any)
+   * Function with only @param, no @returns (typed from what the body returns)
    * @param {string} message
    */
   export function log(message) {

@@ -50,9 +50,9 @@ export type AccessorParamReturnsExports = {
   getUser: (id: string) => object;
 
   /**
-   * Function with only @param, no @returns (should default to any)
+   * Function with only @param, no @returns (typed from what the body returns)
    */
-  log: (message: string) => any;
+  log: (message: string) => void;
 
   /**
    * Computes the depth of a tree leaf node relative to <ul role="tree" />

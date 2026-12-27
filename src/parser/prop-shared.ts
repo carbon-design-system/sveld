@@ -1,5 +1,5 @@
 import type { ComponentPropParam, ComponentPropTypeSource, NodeJsDoc } from "../model";
-import { isFunctionType } from "../type-text";
+import { isFunctionType, returnTypeOfFunctionType } from "../type-text";
 import type { ParserContext } from "./context";
 import { formatParamList } from "./utils";
 
@@ -60,9 +60,9 @@ export function resolvePropTypeAndDocs(input: ResolvePropTypeAndDocsInput): Reso
   // `@returns`, since those say more.
   const hasPlaceholderSignature =
     (input.isFunctionDeclaration || input.initializerIsFunction) && type === input.typeSeed;
-  if (hasPlaceholderSignature && (returnType || (input.isFunctionDeclaration && params?.length))) {
+  if (hasPlaceholderSignature && (returnType || params?.length)) {
     const typeParameters = input.jsdocTypeParameters ? `<${input.jsdocTypeParameters}>` : "";
-    type = `${typeParameters}(${formatParamList(params ?? [])}) => ${returnType ?? "any"}`;
+    type = `${typeParameters}(${formatParamList(params ?? [])}) => ${returnType ?? returnTypeOfFunctionType(input.typeSeed) ?? "any"}`;
   }
 
   let description = input.jsdocDescription ?? input.resolvedDescription;
