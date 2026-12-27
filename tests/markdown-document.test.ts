@@ -22,8 +22,8 @@ describe("MarkdownDocument", () => {
     document.append("h2", "Say $' and $` and $1");
 
     const output = document.end();
-    expect(output).toContain("- [Price $& Co](#price-co)");
-    expect(output).toContain("- [Say $' and $` and $1](#say-and-and-1)");
+    expect(output).toContain("- [Price $& Co](#price--co)");
+    expect(output).toContain("- [Say $' and $` and $1](#say--and--and-1)");
     expect(output).not.toContain("__TOC__");
   });
 
@@ -244,8 +244,10 @@ describe("MarkdownDocument", () => {
     document.append("h2", "Button (legacy) v2");
     document.append("h2", "Button (legacy) v2");
     document.append("h2", "Button (legacy) v2");
+    document.append("h2", "Größe & `Einheit`");
 
     const output = document.end();
+    expect(output).toContain("(#größe--einheit)");
     expect(output).toContain("- [Button (legacy) v2](#button-legacy-v2)\n");
     expect(output).toContain("- [Button (legacy) v2](#button-legacy-v2-1)");
     expect(output).toContain("- [Button (legacy) v2](#button-legacy-v2-2)");
