@@ -15,7 +15,7 @@ export interface SveldRuntimeOptions extends PluginSveldOptions {
   /** Print unresolved-type diagnostics to stderr. */
   reportDiagnostics?: boolean;
   /**
-   * Exit code 4 when diagnostics exist. Implies `reportDiagnostics`. Pass
+   * Exit code 1 when diagnostics exist. Implies `reportDiagnostics`. Pass
    * `"errors"` to fail only on `severity: "error"` diagnostics
    * (`example-compile-error`, `syntax-skipped`), letting warnings
    * (`prop-unknown-type`, `context-any-type`, `event-no-source`) through.
@@ -24,12 +24,12 @@ export interface SveldRuntimeOptions extends PluginSveldOptions {
   /**
    * Diff the parsed component API against a committed snapshot (default:
    * the `json` writer's `outFile`, or `COMPONENT_API.json`) and assign a
-   * semver bump to each change. Exits `3` on a breaking change. Pass a
+   * semver bump to each change. Exits `1` on a breaking change. Pass a
    * string for a custom snapshot path.
    */
   check?: boolean | string;
   /**
-   * Minimum bump `--check` fails the run (exit `3`) on: `"major"`
+   * Minimum bump `--check` fails the run (exit `1`) on: `"major"`
    * (default), `"minor"`, or `"patch"`.
    */
   checkLevel?: "major" | "minor" | "patch";
