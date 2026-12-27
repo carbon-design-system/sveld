@@ -781,7 +781,7 @@ function genModuleExports(def: Pick<ComponentDocApi, "moduleExports">) {
         // `export let` (and `var`, recorded as `let`): a live binding, even when
         // it holds a function.
         type_def = `export declare let ${prop.name}: ${prop.type || ANY_TYPE};`;
-      } else if (prop.params && prop.params.length > 0) {
+      } else if (prop.params && prop.params.length > 0 && !(arrowIndex !== -1 && prop.typeSource === "typescript")) {
         type_def = `export declare function ${prop.name}${typeParameters}(${formatParamList(prop.params)}): ${prop.returnType || ANY_TYPE};`;
       } else if (prop.returnType) {
         type_def = `export declare function ${prop.name}${typeParameters}(): ${prop.returnType};`;

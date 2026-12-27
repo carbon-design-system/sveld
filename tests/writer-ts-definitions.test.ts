@@ -179,6 +179,20 @@ describe("writerTsDefinition", () => {
     expect(output).toContain("Adds one.");
   });
 
+  test("keeps a documented module-script function's TypeScript signature", () => {
+    const parsed = new ComponentParser().parseSvelteComponent(
+      `<script module lang="ts">
+        /** @param {string} id - The id */
+        export function find<T>(id: string, items?: T[]): T | undefined { return items?.[0]; }
+      </script>`,
+      { moduleName: "Test", filePath: "Test.svelte" },
+    );
+    const component = { ...parsed, moduleName: "Test", filePath: asNormalizedPath("./Test.svelte") };
+    expect(writeTsDefinition(component)).toContain(
+      "export declare function find<T>(id: string, items?: T[]): T | undefined;",
+    );
+  });
+
   test("imports the types a module-script class's heritage clauses pass as type arguments", () => {
     const source = `
       <script context="module" lang="ts">
