@@ -82,9 +82,9 @@ describe("ModuleGraph.resolve", () => {
     expect(graph.resolve("./Dangling", dir)).toBe(path.join(dir, "Dangling.ts"));
   });
 
-  test("resolves a case variant through the lstat fallback on a case-insensitive filesystem", () => {
-    const caseInsensitive = existsSync(path.join(dir, "BUTTON"));
-    if (!caseInsensitive) return;
+  const caseSensitive = !existsSync(tmpdir().toUpperCase());
+
+  test.skipIf(caseSensitive)("resolves a case variant through the lstat fallback", () => {
     expect(graph.resolve("./button", dir)).toBe(path.join(dir, "button", "index.js"));
     expect(graph.resolve("./UTILS", dir)).toBe(path.join(dir, "UTILS.ts"));
   });

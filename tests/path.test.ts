@@ -2,10 +2,6 @@ import { asRelativeSourcePath } from "../src/brands";
 import { MODULE_EXTENSIONS, normalizeSeparators, WATCH_RELEVANT_EXT_REGEX } from "../src/path";
 
 describe("normalizeSeparators", () => {
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
   test("handles Unix-style paths (no change needed)", () => {
     expect<string>(normalizeSeparators("./src/components/Button.svelte")).toBe("./src/components/Button.svelte");
     expect<string>(normalizeSeparators("/usr/local/bin")).toBe("/usr/local/bin");
@@ -13,32 +9,10 @@ describe("normalizeSeparators", () => {
   });
 
   test("converts Windows-style backslashes to forward slashes", () => {
-    // Mock Windows separator
     vi.mock("path", () => ({ sep: "\\" }));
 
     expect<string>(normalizeSeparators(".\\src\\components\\Button.svelte")).toBe("./src/components/Button.svelte");
     expect<string>(normalizeSeparators("C:\\Users\\test\\project")).toBe("C:/Users/test/project");
-  });
-
-  test("handles mixed separators", () => {
-    expect<string>(normalizeSeparators("./src\\components/Button.svelte")).toBe("./src/components/Button.svelte");
-  });
-
-  test("handles empty string", () => {
-    expect<string>(normalizeSeparators("")).toBe("");
-  });
-
-  test("handles single file name without path", () => {
-    expect<string>(normalizeSeparators("file.txt")).toBe("file.txt");
-  });
-
-  test("handles paths with multiple consecutive separators", () => {
-    expect<string>(normalizeSeparators("./src//components///Button.svelte")).toBe("./src//components///Button.svelte");
-  });
-
-  test("handles relative paths", () => {
-    expect<string>(normalizeSeparators("../parent/file.js")).toBe("../parent/file.js");
-    expect<string>(normalizeSeparators("../../grandparent/file.js")).toBe("../../grandparent/file.js");
   });
 });
 

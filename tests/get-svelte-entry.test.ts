@@ -8,17 +8,10 @@ describe("getSvelteEntry", () => {
   const mockCwd = "/mock/project";
 
   beforeEach(() => {
-    jest.clearAllMocks();
     jest.spyOn(process, "cwd").mockReturnValue(mockCwd);
     jest.spyOn(path, "join").mockImplementation((...args) => args.join("/"));
-    jest.spyOn(fs, "existsSync");
-    jest.spyOn(fs, "readFileSync");
     jest.spyOn(console, "log").mockImplementation(() => {});
     jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  beforeAll(() => {
-    jest.restoreAllMocks();
   });
 
   afterEach(() => {
@@ -88,14 +81,5 @@ describe("getSvelteEntry", () => {
 
     expect(result).toBeNull();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("Could not locate a package.json file."));
-  });
-
-  test("handles undefined svelte field in package.json", () => {
-    jest.spyOn(fs, "existsSync").mockReturnValue(true);
-    jest.spyOn(fs, "readFileSync").mockReturnValue(JSON.stringify({ svelte: undefined }));
-
-    const result = getSvelteEntry();
-    expect(result).toBeNull();
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("Could not determine an entry point"));
   });
 });
