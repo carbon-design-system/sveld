@@ -9,10 +9,8 @@ import {
   EVENT_TABLE_HEADER,
   EXPORT_TABLE_HEADER,
   formatDescriptionWithTags,
-  formatEventDetail,
   formatExportType,
   formatNameWithDeprecation,
-  formatPropDescription,
   formatPropType,
   formatSlotFallback,
   formatSlotProps,
@@ -80,7 +78,7 @@ function renderExports(document: MarkdownRenderTarget, entryExports: EntryExport
     const type = (entry.type ?? entry.value)?.replace(WHITESPACE_REGEX, " ").trim();
     document.append(
       "raw",
-      `| ${formatNameWithDeprecation(entry.name, entry.deprecated)} | <code>${entry.kind}</code> | ${formatPropType(type)} | ${formatPropDescription(
+      `| ${formatNameWithDeprecation(entry.name, entry.deprecated)} | <code>${entry.kind}</code> | ${formatPropType(type)} | ${formatDescriptionWithTags(
         entry.description,
       )} |\n`,
     );
@@ -136,10 +134,7 @@ export function renderComponentToMarkdown(document: MarkdownRenderTarget, compon
   renderSectionIfNotEmpty(document, component.props, () => {
     document.append("raw", PROP_TABLE_HEADER);
     const rank = (prop: (typeof component.props)[number]) => (prop.reactive ? 0 : prop.constant ? 2 : 1);
-    const sortedProps = component.props
-      .map((prop, index) => ({ prop, index }))
-      .sort((a, b) => rank(a.prop) - rank(b.prop) || a.index - b.index)
-      .map(({ prop }) => prop);
+    const sortedProps = [...component.props].sort((a, b) => rank(a) - rank(b));
     for (const prop of sortedProps) {
       const kind = isAccessorProp(prop) ? "accessor" : prop.kind;
       document.append(
@@ -177,7 +172,7 @@ export function renderComponentToMarkdown(document: MarkdownRenderTarget, compon
     for (const event of component.events) {
       document.append(
         "raw",
-        `| ${formatNameWithDeprecation(event.name, event.deprecated)} | ${event.type} | ${formatEventDetail(
+        `| ${formatNameWithDeprecation(event.name, event.deprecated)} | ${event.type} | ${formatPropType(
           event.detail,
         )} | ${formatDescriptionWithTags(event.description, event.tags)} |\n`,
       );
@@ -188,7 +183,7 @@ export function renderComponentToMarkdown(document: MarkdownRenderTarget, compon
     document.append("h3", "CSS Parts");
     document.append("raw", CSS_PART_TABLE_HEADER);
     for (const cssPart of component.cssParts) {
-      document.append("raw", `| ${cssPart.name} | ${formatPropDescription(cssPart.description)} |\n`);
+      document.append("raw", `| ${cssPart.name} | ${formatDescriptionWithTags(cssPart.description)} |\n`);
     }
     document.append("raw", "\n");
   }
@@ -199,7 +194,7 @@ export function renderComponentToMarkdown(document: MarkdownRenderTarget, compon
     for (const cssProperty of component.cssProperties) {
       document.append(
         "raw",
-        `| ${cssProperty.name} | ${formatPropType(cssProperty.type)} | ${formatPropType(cssProperty.default)} | ${formatPropDescription(
+        `| ${cssProperty.name} | ${formatPropType(cssProperty.type)} | ${formatPropType(cssProperty.default)} | ${formatDescriptionWithTags(
           cssProperty.description,
         )} |\n`,
       );

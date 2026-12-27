@@ -179,11 +179,6 @@ export function formatNameWithDeprecation(name: string, deprecated: DeprecatedVa
   return `<s>${name}</s><br />**Deprecated**${suffix}`;
 }
 
-export function formatPropDescription(description: string | undefined) {
-  if (description === undefined || description.trim().length === 0) return MD_TYPE_UNDEFINED;
-  return renderCellParts(splitCodeFences(description));
-}
-
 export function formatSlotProps(props?: string) {
   if (props === undefined || props === "{}" || props === "Record<string, never>") return MD_TYPE_UNDEFINED;
   return formatPropType(props.trim());
@@ -219,10 +214,6 @@ export function formatDescriptionWithTags(description?: string, tags?: Array<{ n
 
   if (parts.length === 0) return MD_TYPE_UNDEFINED;
   return renderCellParts(parts);
-}
-
-export function formatEventDetail(detail?: string) {
-  return formatPropType(detail);
 }
 
 function classHeritageLine(moduleExport: ComponentProp): string | undefined {

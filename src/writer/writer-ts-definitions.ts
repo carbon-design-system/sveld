@@ -10,9 +10,7 @@ import { buildComponentApiDocument, type ComponentApiDocument } from "./document
 import Writer from "./Writer";
 import {
   exportsTypeName,
-  pickEmitOptions,
   propsTypeName,
-  serializeEmitOptions,
   type WriteTsDefinitionOptions,
   writeTsDefinition,
 } from "./writer-ts-definitions-core";
@@ -134,9 +132,8 @@ export interface WriteTsDefinitionsOptions extends TypesOptions {
   exports: ParsedExports;
   /**
    * Reuses generated `.d.ts` text across runs for components whose source
-   * (and every emit option from `serializeEmitOptions`) hasn't changed.
-   * Requires `resolvedPathByFilePath` to key lookups; both come
-   * from `GenerateBundleResult`.
+   * and `format` haven't changed. Requires `resolvedPathByFilePath` to key
+   * lookups; both come from `GenerateBundleResult`.
    */
   cache?: ParseCache;
   /** See `cache`. Lookups use `component.filePath`. */
@@ -150,8 +147,8 @@ export interface WriteTsDefinitionsOptions extends TypesOptions {
 
 // Includes the name because it comes from the entry barrel, not the
 // source, so renaming an export (`as Foo` to `as Bar`) misses.
-export function generatedTextCacheKey(moduleName: string, emitOptions: WriteTsDefinitionOptions): string {
-  return `${moduleName}\n${serializeEmitOptions(emitOptions)}`;
+export function generatedTextCacheKey(moduleName: string, options: WriteTsDefinitionOptions): string {
+  return `${moduleName}\n${JSON.stringify({ format: options.format ?? "class" })}`;
 }
 
 export default async function writeTsDefinitions(components: ComponentDocs, options: WriteTsDefinitionsOptions) {
@@ -162,7 +159,6 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
   const indexDTs =
     options.preamble + [createExports(options.exports), typeExports].filter((section) => section !== "").join("\n\n");
 
-  const emitOptions = pickEmitOptions(options);
   const dtsPaths = new Set(
     document.components.map((component) => resolve(convertSvelteExt(join(options.outDir, component.filePath)))),
   );
@@ -175,11 +171,11 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
     // A cross-file component's source is fixed by its cache entry, but not
     // what it read from other files, so the key includes its
     // serialized content.
-    const optionsKey = generatedTextCacheKey(component.moduleName, emitOptions);
+    const optionsKey = generatedTextCacheKey(component.moduleName, options);
     const cacheKey = crossFilePath ? `${optionsKey}\n${hashSource(JSON.stringify(component))}` : optionsKey;
     let text = resolvedPath ? options.cache?.getGeneratedText(resolvedPath, cacheKey) : undefined;
     if (text === undefined) {
-      text = writeTsDefinition(component, emitOptions);
+      text = writeTsDefinition(component, options);
       if (resolvedPath) options.cache?.setGeneratedText(resolvedPath, cacheKey, text);
     }
     const transformedText = await applyTransform(options.transform, bypassContentMapper(text, ts_filepath, dtsPaths), {

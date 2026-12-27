@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 import type { ComponentDocApi, ComponentDocs, ResolveComponentFilePath } from "./bundle";
 import { createDiagnostic, type SveldDiagnostic } from "./diagnostics";
 import type { ModuleGraph } from "./module-graph";
-import { getParsedComponentPropIgnores } from "./parsed-component-metadata";
+import { PARSED_COMPONENT_PROP_IGNORES } from "./parsed-component-metadata";
 import { MODULE_EXTENSIONS } from "./path";
 import { exportsTypeName, extendsTypeName, propsTypeName } from "./writer/writer-ts-definitions-core";
 
@@ -115,7 +115,7 @@ export function createExtendsTargetValidator(
           message: `Own prop "${ownProp.name}" (${ownProp.type}) overrides "${expectedInterface}"'s "${ownProp.name}" (${baseProp.type}).`,
           source: ownProp.source,
         });
-        const ignoreCodes = getParsedComponentPropIgnores(component)?.[ownProp.name];
+        const ignoreCodes = component[PARSED_COMPONENT_PROP_IGNORES]?.[ownProp.name];
         const ignored = ignoreCodes?.some((code) => code === "" || code === diagnostic.code);
         diagnostics.push(ignored ? { ...diagnostic, ignored: true } : diagnostic);
       }

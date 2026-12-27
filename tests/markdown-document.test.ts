@@ -5,7 +5,7 @@ import { asNormalizedPath } from "../src/brands";
 import ComponentParser from "../src/ComponentParser";
 import type { ComponentDocs } from "../src/plugin";
 import { type AppendType, MarkdownDocument } from "../src/writer/markdown-document";
-import { formatDescriptionWithTags, formatPropDescription } from "../src/writer/markdown-format-utils";
+import { formatDescriptionWithTags } from "../src/writer/markdown-format-utils";
 import writeMarkdown from "../src/writer/writer-markdown";
 import { writeMarkdownCore } from "../src/writer/writer-markdown-core";
 import { mockComponentDocApi } from "./test-brands";
@@ -1020,11 +1020,11 @@ describe("code fences in table cells", () => {
     expect(
       formatDescriptionWithTags("Uses `kind` | size.\n\nSecond <b>paragraph</b>.", [{ name: "since", body: "1.2.0" }]),
     ).toBe("Uses `kind` &#124; size.<br /><br />Second &lt;b&gt;paragraph&lt;/b&gt;.<br />@since 1.2.0");
-    expect(formatPropDescription("Inline `code` and a\nline break.")).toBe("Inline `code` and a<br />line break.");
+    expect(formatDescriptionWithTags("Inline `code` and a\nline break.")).toBe("Inline `code` and a<br />line break.");
   });
 
   test("renders a fenced block in a description as <pre><code>", () => {
-    expect(formatPropDescription("Renders an icon:\n```svelte\n<Icon />\n```\nThen more text.")).toBe(
+    expect(formatDescriptionWithTags("Renders an icon:\n```svelte\n<Icon />\n```\nThen more text.")).toBe(
       "Renders an icon:<pre><code>&lt;Icon /></code></pre>Then more text.",
     );
   });
@@ -1043,23 +1043,23 @@ describe("code fences in table cells", () => {
   });
 
   test("strips the opening fence's indentation from an indented fence", () => {
-    expect(formatPropDescription("Call it:\n  ```ts\n  start();\n    step();\n  ```")).toBe(
+    expect(formatDescriptionWithTags("Call it:\n  ```ts\n  start();\n    step();\n  ```")).toBe(
       "Call it:<pre><code>start();<br />  step();</code></pre>",
     );
   });
 
   test("escapes Markdown syntax inside a fence and leaves {@link} alone", () => {
-    expect(formatPropDescription("```ts\nconst a = b || c; // `x` *y* _z_ {@link Foo}\n```")).toBe(
+    expect(formatDescriptionWithTags("```ts\nconst a = b || c; // `x` *y* _z_ {@link Foo}\n```")).toBe(
       "<pre><code>const a = b &#124;&#124; c; // &#96;x&#96; &#42;y&#42; &#95;z&#95; {@link Foo}</code></pre>",
     );
   });
 
   test("supports tilde fences, longer fences and an unclosed fence", () => {
-    expect(formatPropDescription("~~~\na\n~~~")).toBe("<pre><code>a</code></pre>");
-    expect(formatPropDescription("````md\n```\ninner\n```\n````")).toBe(
+    expect(formatDescriptionWithTags("~~~\na\n~~~")).toBe("<pre><code>a</code></pre>");
+    expect(formatDescriptionWithTags("````md\n```\ninner\n```\n````")).toBe(
       "<pre><code>&#96;&#96;&#96;<br />inner<br />&#96;&#96;&#96;</code></pre>",
     );
-    expect(formatPropDescription("Open:\n```js\nleft();")).toBe("Open:<pre><code>left();</code></pre>");
+    expect(formatDescriptionWithTags("Open:\n```js\nleft();")).toBe("Open:<pre><code>left();</code></pre>");
   });
 
   test("renders an @example fence in the props table", () => {
