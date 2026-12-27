@@ -72,8 +72,8 @@ describe("getSvelteEntry", () => {
     jest.spyOn(fs, "existsSync").mockReturnValue(true);
     jest.spyOn(fs, "readFileSync").mockReturnValue("invalid json");
 
-    expect(() => getSvelteEntry()).toThrow();
-    expect(console.error).toHaveBeenCalled();
+    expect(getSvelteEntry()).toBeNull();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("Could not read package.json"));
   });
 
   test("handles empty string entry point", () => {
