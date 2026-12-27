@@ -43,7 +43,7 @@ import {
   slotPropValueFromExpression,
 } from "./slots";
 import { sourceAtPos, sourceRangeFromNode } from "./source-position";
-import { collectValueImportBindings, importedBindingByName } from "./value-imports";
+import { importedBindingByName } from "./value-imports";
 import { isTypeOnlySubtree, nodeTypeGuard } from "./walk";
 
 const COMPONENT_COMMENT_REGEX = /^@component/;
@@ -57,7 +57,6 @@ const isMainWalkNode = nodeTypeGuard([
   "CallExpression",
   "SpreadAttribute",
   "FunctionDeclaration",
-  "ImportDeclaration",
   "VariableDeclaration",
   "ExportNamedDeclaration",
   "Comment",
@@ -401,9 +400,6 @@ export function walkComponent(ctx: ParserContext): ComponentWalkResult {
         }
         case "FunctionDeclaration":
           if (node.id?.name) ctx.funcDecls.set(node.id.name, node);
-          break;
-        case "ImportDeclaration":
-          collectValueImportBindings(ctx, node);
           break;
         case "VariableDeclaration":
           ctx.vars.add(node);

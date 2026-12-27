@@ -8,7 +8,7 @@ export function importSpecifierImportedName({ imported }: ImportSpecifier): stri
 }
 
 // Named imports only, for cross-file call-default resolution.
-export function collectValueImportBindings(ctx: ParserContext, node: ImportDeclaration): void {
+function collectValueImportBindings(ctx: ParserContext, node: ImportDeclaration): void {
   const source = node.source.value;
   if (typeof source !== "string" || node.importKind === "type") return;
 

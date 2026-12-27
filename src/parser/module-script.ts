@@ -22,7 +22,7 @@ import { processNodeJSDoc } from "./jsdoc";
 import { literalType } from "./props";
 import { sourceRangeFromNode } from "./source-position";
 import { readFunctionDeclarationParts, trackAdditionalTypeDependencyNode } from "./type-resolution";
-import { collectReExportableImports, collectValueImportBindings } from "./value-imports";
+import { collectReExportableImports } from "./value-imports";
 
 // Only a bare name (`Base` in `Base<T>`), never `mixin(Base)` or
 // a member like `ns.Base`.
@@ -265,7 +265,6 @@ export function walkModuleScript(ctx: ParserContext): void {
   walk(module, {
     enter(node, parent) {
       // The module script is in scope for the instance script's prop defaults.
-      if (node.type === "ImportDeclaration") collectValueImportBindings(ctx, node);
       if (node.type === "FunctionDeclaration" && node.id?.name) ctx.funcDecls.set(node.id.name, node);
       if (node.type === "VariableDeclaration") ctx.vars.add(node);
 
