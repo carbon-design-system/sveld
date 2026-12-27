@@ -1154,6 +1154,22 @@ describe("ComponentParser", () => {
       </script>`);
       expect(result?.typeImportStatements).toEqual(['import type { Item } from "./item";']);
     });
+
+    test("every form a module is imported in", () => {
+      const result = metadata(`<script lang="ts">
+        import type Item from "./item";
+        import type { Id } from "./item";
+        import type * as items from "./item";
+        export let item: Item;
+        export let id: Id;
+        export let kind: items.Kind;
+      </script>`);
+      expect(result?.typeImportStatements).toEqual([
+        'import type * as items from "./item";',
+        'import type Item from "./item";',
+        'import type { Id } from "./item";',
+      ]);
+    });
   });
 
   describe("rest props spread through a local object", () => {
