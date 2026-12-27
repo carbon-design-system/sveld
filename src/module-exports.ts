@@ -175,16 +175,16 @@ function inferLiteralType(init: Expression): string | undefined {
   }
   // `String(x)`, `Number(x)`, `Boolean(x)` convert whatever they're given.
   if (init.type === "CallExpression" && init.callee.type === "Identifier") {
-    return PRIMITIVE_CONVERSIONS[init.callee.name];
+    return PRIMITIVE_CONVERSIONS.get(init.callee.name);
   }
   return undefined;
 }
 
-const PRIMITIVE_CONVERSIONS: Record<string, string | undefined> = {
-  String: "string",
-  Number: "number",
-  Boolean: "boolean",
-};
+const PRIMITIVE_CONVERSIONS = new Map([
+  ["String", "string"],
+  ["Number", "number"],
+  ["Boolean", "boolean"],
+]);
 
 // Only `300`, `-1`, `"a"`, `true`, or a template with no expressions.
 function staticPrimitiveValue(node: Expression): PrimitiveLiteral["value"] | undefined {
