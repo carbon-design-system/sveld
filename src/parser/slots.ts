@@ -84,7 +84,7 @@ function resolveSlotSpreadShape(ctx: ParserContext, argument: unknown, documente
 
   const slot_props: SlotProps = {};
   for (const member of members) {
-    slot_props[member.name] = { value: member.type, replace: false };
+    slot_props[member.name] = { value: member.type, replace: false, ...(member.optional ? { optional: true } : {}) };
   }
   return slot_props;
 }
@@ -100,7 +100,9 @@ export function mergeSlotPropsSpread(
 ): boolean {
   const merged = resolveSlotSpreadShape(ctx, argument, documented);
   if (merged) {
-    Object.assign(slot_props, merged);
+    for (const [name, { optional, ...value }] of Object.entries(merged)) {
+      slot_props[name] = optional && !(name in slot_props) ? { ...value, optional } : value;
+    }
     return true;
   }
   if (documented) return false;

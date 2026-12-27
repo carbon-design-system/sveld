@@ -486,6 +486,8 @@ export interface SlotPropValue {
   value?: string;
   /** True to replace with a prop type reference. */
   replace: boolean;
+  /** From a spread variable's optional member. */
+  optional?: true;
 }
 
 export type SlotProps = Record<string, SlotPropValue>;
