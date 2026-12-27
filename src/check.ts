@@ -343,12 +343,9 @@ function classifyMemberSetChange(oldMembers: Set<string>, newMembers: Set<string
     if (pairBump !== undefined) return pairBump;
   }
 
-  const gainedMembers = gained.length > 0;
-  const lostMembers = lost.length > 0;
-
-  const [narrowed, widened] = readOnly ? [gainedMembers, lostMembers] : [lostMembers, gainedMembers];
-  if (narrowed) return "major";
-  return widened ? "minor" : "none";
+  const [narrowed, widened] = readOnly ? [gained, lost] : [lost, gained];
+  if (narrowed.length > 0) return "major";
+  return widened.length > 0 ? "minor" : "none";
 }
 
 function isReadOnlyMember(kind: "prop" | "moduleExport", prop: Prop): boolean {
@@ -523,15 +520,11 @@ function describeContextType(context: Context): string {
 // event's `detail`: a union that gains a member breaks.
 function diffContexts(component: string, oldContexts: Context[] = [], newContexts: Context[] = []): ApiChange[] {
   const changes: ApiChange[] = [];
+  const record = changeRecorder(changes, component, "context", "context");
   const { added, removed, common } = matchByKey(oldContexts, newContexts, (context) => context.key);
 
-  for (const [key] of added) {
-    changes.push({ component, kind: "context", name: key, bump: "minor", message: `context "${key}" added` });
-  }
-
-  for (const key of removed) {
-    changes.push({ component, kind: "context", name: key, bump: "major", message: `context "${key}" removed` });
-  }
+  for (const [key] of added) record(key, "minor", "added");
+  for (const key of removed) record(key, "major", "removed");
 
   for (const [key, oldContext, newContext] of common) {
     const push = (bump: SemverBump, change: string, property?: string) =>
@@ -553,14 +546,9 @@ function diffContexts(component: string, oldContexts: Context[] = [], newContext
     }
 
     if (oldContext.type !== undefined || newContext.type !== undefined) {
-      if (oldContext.type !== newContext.type) {
-        const bump =
-          oldContext.type !== undefined && newContext.type !== undefined
-            ? classifyTypeChange(oldContext.type, newContext.type, { readOnly: true })
-            : "major";
-        if (bump !== "none") {
-          push(bump, `type changed from ${describeContextType(oldContext)} to ${describeContextType(newContext)}`);
-        }
+      const bump = classifyTypeChange(oldContext.type, newContext.type, { readOnly: true });
+      if (bump !== "none") {
+        push(bump, `type changed from ${describeContextType(oldContext)} to ${describeContextType(newContext)}`);
       }
       continue;
     }
@@ -588,17 +576,8 @@ function diffContexts(component: string, oldContexts: Context[] = [], newContext
 // Ignored in a diff, since they hold JSDoc only.
 const NON_SEMANTIC_KEYS = new Set(["description", "source", "componentCommentSource", "tags"]);
 
-function stripNonSemanticFields(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stripNonSemanticFields);
-  if (isObject(value)) {
-    const result: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value)) {
-      if (NON_SEMANTIC_KEYS.has(key)) continue;
-      result[key] = stripNonSemanticFields(val);
-    }
-    return result;
-  }
-  return value;
+function dropNonSemantic(key: string, value: unknown): unknown {
+  return NON_SEMANTIC_KEYS.has(key) ? undefined : value;
 }
 
 // Fields the other diffs don't cover. Any change breaks, unless it's new
@@ -609,8 +588,8 @@ function diffShape(component: string, oldComponent: ComponentDocApi, newComponen
   const changes: ApiChange[] = [];
 
   for (const field of SHAPE_FIELDS) {
-    const oldJson = JSON.stringify(stripNonSemanticFields(oldComponent[field]));
-    const newJson = JSON.stringify(stripNonSemanticFields(newComponent[field]));
+    const oldJson = JSON.stringify(oldComponent[field], dropNonSemantic);
+    const newJson = JSON.stringify(newComponent[field], dropNonSemantic);
     if (oldJson === newJson) continue;
     // Rest props only add attributes a caller may pass; own props keep
     // their types.
@@ -729,7 +708,6 @@ function diffTypedefs(
     ([, oldTypedef, newTypedef]) =>
       oldTypedef.name !== newTypedef.name || normalizeTypeText(oldTypedef.type) !== normalizeTypeText(newTypedef.type),
   );
-  if (changed.length === 0) return changes;
 
   for (const [name, oldTypedef, newTypedef] of changed) {
     if (oldTypedef.name !== newTypedef.name) {

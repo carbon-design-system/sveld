@@ -365,34 +365,6 @@ function escapeCommandProperty(value: string): string {
   return escapeCommandData(value).replaceAll(":", "%3A").replaceAll(",", "%2C");
 }
 
-// spec: the runner turns a workflow command
-// (`::warning file=...::message`) into an annotation on the PR's diff and
-// the run summary. A property with no value is left out.
-function formatGithubAnnotation(annotation: {
-  severity: "error" | "warning";
-  title: string;
-  message: string;
-  file?: string;
-  line?: number;
-  column?: number;
-  endLine?: number;
-  endColumn?: number;
-}): string {
-  const properties: Array<[string, string | number | undefined]> = [
-    ["file", annotation.file],
-    ["line", annotation.line],
-    ["col", annotation.column],
-    ["endLine", annotation.endLine],
-    ["endColumn", annotation.endColumn],
-    ["title", annotation.title],
-  ];
-  const rendered = properties
-    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
-    .map(([key, value]) => `${key}=${escapeCommandProperty(String(value))}`)
-    .join(",");
-  return `::${annotation.severity} ${rendered}::${escapeCommandData(annotation.message)}`;
-}
-
 // Errors first, since GitHub shows only the first 10 errors and 10
 // warnings of a step, and a flood of warnings must not hide an error. A
 // diagnostic with no `source` still annotates its file, without a line.
@@ -409,19 +381,24 @@ export function formatDiagnosticsGithub(
     ...active.filter((diagnostic) => diagnostic.severity !== "error"),
   ];
 
+  // spec: the runner turns a workflow command
+  // (`::warning file=...::message`) into an annotation on the PR's diff and
+  // the run summary. A property with no value is left out.
   return ordered
     .map(({ source, ...diagnostic }) => {
       const sameLine = source !== undefined && source.start.line === source.end.line;
-      return formatGithubAnnotation({
-        severity: diagnostic.severity,
-        title: diagnostic.code,
-        message: diagnostic.message,
+      const properties = Object.entries({
         file: resolveFile(diagnostic.component),
         line: source?.start.line,
-        column: sameLine ? source.start.column + 1 : undefined,
+        col: sameLine ? source.start.column + 1 : undefined,
         endLine: source?.end.line,
         endColumn: sameLine ? source.end.column + 1 : undefined,
-      });
+        title: diagnostic.code,
+      })
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => `${key}=${escapeCommandProperty(String(value))}`)
+        .join(",");
+      return `::${diagnostic.severity} ${properties}::${escapeCommandData(diagnostic.message)}`;
     })
     .join("\n");
 }
