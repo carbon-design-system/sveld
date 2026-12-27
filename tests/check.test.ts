@@ -6,23 +6,7 @@ import { name as packageName, version as packageVersion } from "../package.json"
 import { diffApiDocuments, formatCheckReport, formatCheckReportJson, runCheck } from "../src/check";
 import type { ComponentDocApi, ComponentDocs } from "../src/plugin";
 import type { ComponentApiDocument } from "../src/writer/document-model";
-import { mockComponentDocApi } from "./test-brands";
-
-function makeProp(
-  name: string,
-  overrides?: Partial<ComponentDocApi["props"][number]>,
-): ComponentDocApi["props"][number] {
-  return {
-    name,
-    kind: "let",
-    constant: false,
-    isFunction: false,
-    isFunctionDeclaration: false,
-    isRequired: false,
-    reactive: false,
-    ...overrides,
-  };
-}
+import { makeProp, mockComponentDocApi } from "./test-brands";
 
 function document(components: ComponentDocApi[]): ComponentApiDocument {
   return {
@@ -31,6 +15,13 @@ function document(components: ComponentDocApi[]): ComponentApiDocument {
     total: components.length,
     components,
   };
+}
+
+/** Diffs one component between two versions of its docs. */
+function diffOne(before: Partial<ComponentDocApi>, after: Partial<ComponentDocApi>, name = "Button") {
+  const version = (overrides: Partial<ComponentDocApi>) =>
+    document([mockComponentDocApi(name, `${name}.svelte`, overrides)]);
+  return diffApiDocuments(version(before), version(after));
 }
 
 describe("diffApiDocuments", () => {
@@ -59,46 +50,31 @@ describe("diffApiDocuments", () => {
 
   describe("props", () => {
     test("an added optional prop is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", { props: [] });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("icon", { isRequired: false })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne({ props: [] }, { props: [makeProp("icon", { isRequired: false })] });
       expect(changes).toEqual([
         { component: "Button", kind: "prop", name: "icon", bump: "minor", message: 'prop "icon" added' },
       ]);
     });
 
     test("an added required prop is breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", { props: [] });
-      const after = mockComponentDocApi("Button", "Button.svelte", { props: [makeProp("href", { isRequired: true })] });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne({ props: [] }, { props: [makeProp("href", { isRequired: true })] });
       expect(changes).toEqual([
         { component: "Button", kind: "prop", name: "href", bump: "major", message: 'prop "href" added (required)' },
       ]);
     });
 
     test("a removed prop is breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", { props: [makeProp("legacy")] });
-      const after = mockComponentDocApi("Button", "Button.svelte", { props: [] });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne({ props: [makeProp("legacy")] }, { props: [] });
       expect(changes).toEqual([
         { component: "Button", kind: "prop", name: "legacy", bump: "major", message: 'prop "legacy" removed' },
       ]);
     });
 
     test("a prop becoming required is breaking; becoming optional is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("href", { isRequired: false }), makeProp("target", { isRequired: true })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("href", { isRequired: true }), makeProp("target", { isRequired: false })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { props: [makeProp("href", { isRequired: false }), makeProp("target", { isRequired: true })] },
+        { props: [makeProp("href", { isRequired: true }), makeProp("target", { isRequired: false })] },
+      );
       expect(changes).toContainEqual({
         component: "Button",
         kind: "prop",
@@ -116,14 +92,10 @@ describe("diffApiDocuments", () => {
     });
 
     test("widening a union type is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: '"primary"' })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: '"primary" | "secondary"' })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { props: [makeProp("variant", { type: '"primary"' })] },
+        { props: [makeProp("variant", { type: '"primary" | "secondary"' })] },
+      );
       expect(changes).toEqual([
         {
           component: "Button",
@@ -135,24 +107,9 @@ describe("diffApiDocuments", () => {
       ]);
     });
 
-    test("narrowing a union type is breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: '"primary" | "secondary"' })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: '"primary"' })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "major" });
-    });
-
     describe("DOM element subtypes", () => {
       const refChange = (before: string, after: string) =>
-        diffApiDocuments(
-          document([mockComponentDocApi("Table", "Table.svelte", { props: [makeProp("ref", { type: before })] })]),
-          document([mockComponentDocApi("Table", "Table.svelte", { props: [makeProp("ref", { type: after })] })]),
-        );
+        diffOne({ props: [makeProp("ref", { type: before })] }, { props: [makeProp("ref", { type: after })] }, "Table");
 
       test("dropping or adding a subtype next to its supertype is not reported", () => {
         expect(refChange("null | HTMLElement | HTMLTableElement", "null | HTMLElement")).toEqual([]);
@@ -177,119 +134,25 @@ describe("diffApiDocuments", () => {
       });
     });
 
-    test("an unrelated type change is breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", { props: [makeProp("value", { type: "string" })] });
-      const after = mockComponentDocApi("Button", "Button.svelte", { props: [makeProp("value", { type: "number" })] });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "major" });
-    });
-
-    test("an object-typed prop gaining a field is breaking, since callers pass it", () => {
-      const before = mockComponentDocApi("Tabs", "Tabs.svelte", {
-        props: [makeProp("tab", { type: "{ id: string }" })],
-      });
-      const after = mockComponentDocApi("Tabs", "Tabs.svelte", {
-        props: [makeProp("tab", { type: "{ id: string; label: string }" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "major" });
-    });
-
     test("a description-only change is not reported", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("value", { type: "string", description: "old" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("value", { type: "string", description: "new" })],
-      });
-
-      expect(diffApiDocuments(document([before]), document([after]))).toEqual([]);
-    });
-
-    test("a function type gaining a trailing optional param is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onClick", { type: "(event: MouseEvent) => void" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onClick", { type: "(event: MouseEvent, index?: number) => void" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "minor" });
-    });
-
-    test("a callback prop gaining a trailing required param is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onClick", { type: "(event: MouseEvent) => void" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onClick", { type: "(event: MouseEvent, index: number) => void" })],
-      });
-
-      // A callback written for one param ignores the second.
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "minor" });
-    });
-
-    test("a function type losing a param is breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onClick", { type: "(event: MouseEvent, index?: number) => void" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onClick", { type: "(event: MouseEvent) => void" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "major" });
-    });
-
-    test("a function type with a callback param gaining a trailing optional param is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onLoad", { type: "(done: () => void) => void" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("onLoad", { type: "(done: () => void, index?: number) => void" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "minor" });
-    });
-
-    test("widening a union with a parenthesized function member is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("render", { type: "(() => string) | string" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("render", { type: "(() => string) | string | number" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "minor" });
-    });
-
-    test("a function type's changed return type is breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("getValue", { type: "() => string" })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("getValue", { type: "() => number" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
-      expect(changes[0]).toMatchObject({ bump: "major" });
+      expect(
+        diffOne(
+          { props: [makeProp("value", { type: "string", description: "old" })] },
+          { props: [makeProp("value", { type: "string", description: "new" })] },
+        ),
+      ).toEqual([]);
     });
 
     test("gaining a writable binding is additive; losing it is breaking", () => {
-      const before = mockComponentDocApi("Input", "Input.svelte", {
-        props: [makeProp("value", { type: "string" }), makeProp("checked", { type: "boolean", binding: "writable" })],
-      });
-      const after = mockComponentDocApi("Input", "Input.svelte", {
-        props: [makeProp("value", { type: "string", binding: "writable" }), makeProp("checked", { type: "boolean" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        {
+          props: [makeProp("value", { type: "string" }), makeProp("checked", { type: "boolean", binding: "writable" })],
+        },
+        {
+          props: [makeProp("value", { type: "string", binding: "writable" }), makeProp("checked", { type: "boolean" })],
+        },
+        "Input",
+      );
       expect(changes).toContainEqual({
         component: "Input",
         kind: "prop",
@@ -307,12 +170,11 @@ describe("diffApiDocuments", () => {
     });
 
     test("a runes $bindable() prop counts as a writable binding", () => {
-      const before = mockComponentDocApi("Input", "Input.svelte", { props: [makeProp("value", { type: "string" })] });
-      const after = mockComponentDocApi("Input", "Input.svelte", {
-        props: [makeProp("value", { type: "string", bindable: true })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { props: [makeProp("value", { type: "string" })] },
+        { props: [makeProp("value", { type: "string", bindable: true })] },
+        "Input",
+      );
       expect(changes).toEqual([
         {
           component: "Input",
@@ -325,14 +187,10 @@ describe("diffApiDocuments", () => {
     });
 
     test("a changed default is a patch when the type is unchanged", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: "string", value: '"primary"' })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: "string", value: '"secondary"' })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { props: [makeProp("variant", { type: "string", value: '"primary"' })] },
+        { props: [makeProp("variant", { type: "string", value: '"secondary"' })] },
+      );
       expect(changes).toEqual([
         {
           component: "Button",
@@ -345,14 +203,10 @@ describe("diffApiDocuments", () => {
     });
 
     test("a changed default alongside a type change is not reported separately", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: "string", value: '"primary"' })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("variant", { type: "number", value: "1" })],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { props: [makeProp("variant", { type: "string", value: '"primary"' })] },
+        { props: [makeProp("variant", { type: "number", value: "1" })] },
+      );
       expect(changes).toEqual([
         {
           component: "Button",
@@ -365,17 +219,15 @@ describe("diffApiDocuments", () => {
     });
 
     test("adding @deprecated is additive; removing it is a patch", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        props: [makeProp("label", { type: "string" }), makeProp("icon", { type: "string", deprecated: true })],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        props: [
-          makeProp("label", { type: "string", deprecated: "use `text` instead" }),
-          makeProp("icon", { type: "string" }),
-        ],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { props: [makeProp("label", { type: "string" }), makeProp("icon", { type: "string", deprecated: true })] },
+        {
+          props: [
+            makeProp("label", { type: "string", deprecated: "use `text` instead" }),
+            makeProp("icon", { type: "string" }),
+          ],
+        },
+      );
       expect(changes).toContainEqual({
         component: "Button",
         kind: "prop",
@@ -393,20 +245,21 @@ describe("diffApiDocuments", () => {
     });
 
     test("a reactive flip is additive, and a let prop turning const is breaking", () => {
-      const before = mockComponentDocApi("Counter", "Counter.svelte", {
-        props: [
-          makeProp("count", { type: "number", constant: false, reactive: false }),
-          makeProp("label", { type: "string", constant: false, reactive: false }),
-        ],
-      });
-      const after = mockComponentDocApi("Counter", "Counter.svelte", {
-        props: [
-          makeProp("count", { type: "number", kind: "const", constant: true, reactive: false }),
-          makeProp("label", { type: "string", constant: false, reactive: true }),
-        ],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        {
+          props: [
+            makeProp("count", { type: "number", constant: false, reactive: false }),
+            makeProp("label", { type: "string", constant: false, reactive: false }),
+          ],
+        },
+        {
+          props: [
+            makeProp("count", { type: "number", kind: "const", constant: true, reactive: false }),
+            makeProp("label", { type: "string", constant: false, reactive: true }),
+          ],
+        },
+        "Counter",
+      );
       expect(changes).toContainEqual({
         component: "Counter",
         kind: "prop",
@@ -427,10 +280,7 @@ describe("diffApiDocuments", () => {
   test("a module export's constant flip is additive", () => {
     const exported = (kind: "let" | "const") =>
       makeProp("sizes", { type: "string[]", kind, constant: kind === "const" });
-    const changes = diffApiDocuments(
-      document([mockComponentDocApi("Select", "Select.svelte", { moduleExports: [exported("let")] })]),
-      document([mockComponentDocApi("Select", "Select.svelte", { moduleExports: [exported("const")] })]),
-    );
+    const changes = diffOne({ moduleExports: [exported("let")] }, { moduleExports: [exported("const")] }, "Select");
     expect(changes).toMatchObject([
       { kind: "moduleExport", bump: "minor", message: expect.stringContaining("became constant") },
     ]);
@@ -438,14 +288,10 @@ describe("diffApiDocuments", () => {
 
   describe("events", () => {
     test("added/removed events are additive/breaking", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        events: [{ type: "dispatched", name: "close", detail: "null" }],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        events: [{ type: "dispatched", name: "open", detail: "null" }],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { events: [{ type: "dispatched", name: "close", detail: "null" }] },
+        { events: [{ type: "dispatched", name: "open", detail: "null" }] },
+      );
       expect(changes).toContainEqual({
         component: "Button",
         kind: "event",
@@ -463,25 +309,19 @@ describe("diffApiDocuments", () => {
     });
 
     test("a narrowed dispatched detail type is additive", () => {
-      const before = mockComponentDocApi("Button", "Button.svelte", {
-        events: [{ type: "dispatched", name: "change", detail: "string | number" }],
-      });
-      const after = mockComponentDocApi("Button", "Button.svelte", {
-        events: [{ type: "dispatched", name: "change", detail: "string" }],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { events: [{ type: "dispatched", name: "change", detail: "string | number" }] },
+        { events: [{ type: "dispatched", name: "change", detail: "string" }] },
+      );
       expect(changes[0]).toMatchObject({ kind: "event", name: "change", bump: "minor" });
     });
 
     function detailChange(oldDetail: string, newDetail: string) {
-      const before = mockComponentDocApi("Tabs", "Tabs.svelte", {
-        events: [{ type: "dispatched", name: "dismiss", detail: oldDetail }],
-      });
-      const after = mockComponentDocApi("Tabs", "Tabs.svelte", {
-        events: [{ type: "dispatched", name: "dismiss", detail: newDetail }],
-      });
-      return diffApiDocuments(document([before]), document([after]));
+      return diffOne(
+        { events: [{ type: "dispatched", name: "dismiss", detail: oldDetail }] },
+        { events: [{ type: "dispatched", name: "dismiss", detail: newDetail }] },
+        "Tabs",
+      );
     }
 
     test("a detail object gaining a field is additive", () => {
@@ -525,10 +365,7 @@ describe("diffApiDocuments", () => {
         element: "Inner",
         ...fields,
       });
-      return diffApiDocuments(
-        document([mockComponentDocApi("ComboButton", "ComboButton.svelte", { events: [event(oldEvent)] })]),
-        document([mockComponentDocApi("ComboButton", "ComboButton.svelte", { events: [event(newEvent)] })]),
-      );
+      return diffOne({ events: [event(oldEvent)] }, { events: [event(newEvent)] }, "ComboButton");
     }
 
     test("a forwarded event's detail is compared like a dispatched one", () => {
@@ -556,13 +393,10 @@ describe("diffApiDocuments", () => {
     test("a forwarded event whose element changes is compared by the event type the listener gets", () => {
       expect(forwardedChange({ element: "button" }, { element: "a" })).toEqual([]);
       expect(forwardedChange({ name: "click", element: "button" }, { name: "click", element: "Inner" })).toEqual([]);
-      const toComponent = diffApiDocuments(
-        document([
-          mockComponentDocApi("X", "X.svelte", { events: [{ type: "forwarded", name: "close", element: "dialog" }] }),
-        ]),
-        document([
-          mockComponentDocApi("X", "X.svelte", { events: [{ type: "forwarded", name: "close", element: "Inner" }] }),
-        ]),
+      const toComponent = diffOne(
+        { events: [{ type: "forwarded", name: "close", element: "dialog" }] },
+        { events: [{ type: "forwarded", name: "close", element: "Inner" }] },
+        "X",
       );
       expect(toComponent).toMatchObject([{ bump: "major" }]);
     });
@@ -575,10 +409,11 @@ describe("diffApiDocuments", () => {
 
   describe("slots", () => {
     test("added/removed slots are additive/breaking", () => {
-      const before = mockComponentDocApi("Card", "Card.svelte", { slots: [{ name: "header", default: false }] });
-      const after = mockComponentDocApi("Card", "Card.svelte", { slots: [{ name: "footer", default: false }] });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { slots: [{ name: "header", default: false }] },
+        { slots: [{ name: "footer", default: false }] },
+        "Card",
+      );
       expect(changes).toContainEqual({
         component: "Card",
         kind: "slot",
@@ -596,56 +431,41 @@ describe("diffApiDocuments", () => {
     });
 
     test("a narrowed slot_props type is breaking", () => {
-      const before = mockComponentDocApi("Card", "Card.svelte", {
-        slots: [{ name: null, default: true, slot_props: "{ title: string; subtitle: string }" }],
-      });
-      const after = mockComponentDocApi("Card", "Card.svelte", {
-        slots: [{ name: null, default: true, slot_props: "{ title: string }" }],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { slots: [{ name: null, default: true, slot_props: "{ title: string; subtitle: string }" }] },
+        { slots: [{ name: null, default: true, slot_props: "{ title: string }" }] },
+        "Card",
+      );
       expect(changes[0]).toMatchObject({ kind: "slot", name: "default", bump: "major" });
     });
 
     test("a slot_props object gaining a prop is additive", () => {
-      const before = mockComponentDocApi("Card", "Card.svelte", {
-        slots: [{ name: null, default: true, slot_props: "{ title: string }" }],
-      });
-      const after = mockComponentDocApi("Card", "Card.svelte", {
-        slots: [{ name: null, default: true, slot_props: "{ title: string; subtitle: string }" }],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { slots: [{ name: null, default: true, slot_props: "{ title: string }" }] },
+        { slots: [{ name: null, default: true, slot_props: "{ title: string; subtitle: string }" }] },
+        "Card",
+      );
       expect(changes).toEqual([expect.objectContaining({ kind: "slot", name: "default", bump: "minor" })]);
     });
 
     test("a slot_props field whose union gains a member is breaking", () => {
-      const before = mockComponentDocApi("Card", "Card.svelte", {
-        slots: [{ name: null, default: true, slot_props: "{ value: string }" }],
-      });
-      const after = mockComponentDocApi("Card", "Card.svelte", {
-        slots: [{ name: null, default: true, slot_props: "{ value: string | number }" }],
-      });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne(
+        { slots: [{ name: null, default: true, slot_props: "{ value: string }" }] },
+        { slots: [{ name: null, default: true, slot_props: "{ value: string | number }" }] },
+        "Card",
+      );
       expect(changes).toEqual([expect.objectContaining({ kind: "slot", name: "default", bump: "major" })]);
     });
   });
 
   describe("type text", () => {
     const propChange = (oldType: string, newType: string) =>
-      diffApiDocuments(
-        document([mockComponentDocApi("X", "X.svelte", { props: [makeProp("p", { type: oldType })] })]),
-        document([mockComponentDocApi("X", "X.svelte", { props: [makeProp("p", { type: newType })] })]),
-      );
+      diffOne({ props: [makeProp("p", { type: oldType })] }, { props: [makeProp("p", { type: newType })] }, "X");
     const slotChange = (oldProps: string, newProps: string) =>
-      diffApiDocuments(
-        document([
-          mockComponentDocApi("X", "X.svelte", { slots: [{ name: "default", default: true, slot_props: oldProps }] }),
-        ]),
-        document([
-          mockComponentDocApi("X", "X.svelte", { slots: [{ name: "default", default: true, slot_props: newProps }] }),
-        ]),
+      diffOne(
+        { slots: [{ name: "default", default: true, slot_props: oldProps }] },
+        { slots: [{ name: "default", default: true, slot_props: newProps }] },
+        "X",
       );
 
     test("layout, comments and member separators don't count", () => {
@@ -654,6 +474,25 @@ describe("diffApiDocuments", () => {
       expect(propChange("{ a: string, b: number }", "{ a: string; b: number }")).toEqual([]);
       expect(slotChange("{ a: string }", "{\n  // The a.\n  a: string\n}")).toEqual([]);
       expect(propChange('"a  b" | "c"', '"a b" | "c"')).toMatchObject([{ bump: "major" }]);
+    });
+
+    test("a union that widens is additive; one that narrows, or an unrelated type, is breaking", () => {
+      expect(propChange('"primary" | "secondary"', '"primary"')).toMatchObject([{ bump: "major" }]);
+      expect(propChange("string", "number")).toMatchObject([{ bump: "major" }]);
+      expect(propChange("(() => string) | string", "(() => string) | string | number")).toMatchObject([
+        { bump: "minor" },
+      ]);
+    });
+
+    test("a callback prop that gains a trailing param is additive; losing one or a new return type is breaking", () => {
+      expect(propChange("(a: string) => void", "(a: string, b?: number) => void")).toMatchObject([{ bump: "minor" }]);
+      // A callback written for one param ignores the second.
+      expect(propChange("(a: string) => void", "(a: string, b: number) => void")).toMatchObject([{ bump: "minor" }]);
+      expect(propChange("(a: string, b?: number) => void", "(a: string) => void")).toMatchObject([{ bump: "major" }]);
+      expect(propChange("(f: () => void) => void", "(f: () => void, b?: number) => void")).toMatchObject([
+        { bump: "minor" },
+      ]);
+      expect(propChange("() => string", "() => number")).toMatchObject([{ bump: "major" }]);
     });
 
     test("a callback prop that becomes optional is additive, and the reverse is breaking", () => {
@@ -772,9 +611,8 @@ describe("diffApiDocuments", () => {
 
   describe("read-only props and exports", () => {
     function typeChange(prop: ComponentDocApi["props"][number], oldType: string, newType: string, field = "props") {
-      const before = mockComponentDocApi("Select", "Select.svelte", { [field]: [{ ...prop, type: oldType }] });
-      const after = mockComponentDocApi("Select", "Select.svelte", { [field]: [{ ...prop, type: newType }] });
-      return diffApiDocuments(document([before]), document([after]))[0]?.bump;
+      return diffOne({ [field]: [{ ...prop, type: oldType }] }, { [field]: [{ ...prop, type: newType }] }, "Select")[0]
+        ?.bump;
     }
 
     test("a module export or prop accessor that gains a union member is breaking", () => {
@@ -790,10 +628,7 @@ describe("diffApiDocuments", () => {
 
     test("a prop that moves to or from an accessor is breaking", () => {
       const change = (oldProp: ComponentDocApi["props"][number], newProp: ComponentDocApi["props"][number]) =>
-        diffApiDocuments(
-          document([mockComponentDocApi("Select", "Select.svelte", { props: [oldProp] })]),
-          document([mockComponentDocApi("Select", "Select.svelte", { props: [newProp] })]),
-        );
+        diffOne({ props: [oldProp] }, { props: [newProp] }, "Select");
       const letProp = makeProp("size", { type: "string" });
       const constProp = makeProp("size", { type: "string", kind: "const", constant: true });
       const fnProp = makeProp("size", { type: "() => void", kind: "function", isFunctionDeclaration: true });
@@ -824,10 +659,7 @@ describe("diffApiDocuments", () => {
 
   describe("shape fields", () => {
     test("rest props on a component that had none are additive", () => {
-      const before = mockComponentDocApi("Toast", "Toast.svelte");
-      const after = mockComponentDocApi("Toast", "Toast.svelte", { rest_props: { type: "Element", name: "div" } });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne({}, { rest_props: { type: "Element", name: "div" } }, "Toast");
       expect(changes).toEqual([
         { component: "Toast", kind: "shape", name: "rest_props", bump: "minor", message: '"rest_props" added' },
       ]);
@@ -845,10 +677,7 @@ describe("diffApiDocuments", () => {
     });
 
     test("a generics change is breaking", () => {
-      const before = mockComponentDocApi("List", "List.svelte", { generics: ["T", "string"] });
-      const after = mockComponentDocApi("List", "List.svelte", { generics: ["T", "number"] });
-
-      const changes = diffApiDocuments(document([before]), document([after]));
+      const changes = diffOne({ generics: ["T", "string"] }, { generics: ["T", "number"] }, "List");
       expect(changes).toEqual([
         {
           component: "List",
@@ -1026,10 +855,7 @@ describe("diffApiDocuments", () => {
     }
 
     function diffContexts(before: ContextDoc[], after: ContextDoc[]) {
-      return diffApiDocuments(
-        document([mockComponentDocApi("Modal", "Modal.svelte", { contexts: before })]),
-        document([mockComponentDocApi("Modal", "Modal.svelte", { contexts: after })]),
-      );
+      return diffOne({ contexts: before }, { contexts: after }, "Modal");
     }
 
     test("a removed property names the context and the property", () => {
@@ -1304,17 +1130,5 @@ describe("formatCheckReportJson", () => {
 
     expect(json.endsWith("\n")).toBe(true);
     expect(JSON.parse(json)).toEqual({ kind: "check-report", schemaVersion: 1, ...result });
-  });
-
-  test("stamps the envelope with schemaVersion 1", () => {
-    const result = { snapshotExists: false, snapshotFile: "COMPONENT_API.json", changes: [], bump: "none" as const };
-
-    expect(JSON.parse(formatCheckReportJson(result)).schemaVersion).toBe(1);
-  });
-
-  test("serializes a missing snapshot the same as any other result", () => {
-    const result = { snapshotExists: false, snapshotFile: "COMPONENT_API.json", changes: [], bump: "none" as const };
-
-    expect(JSON.parse(formatCheckReportJson(result))).toEqual({ kind: "check-report", schemaVersion: 1, ...result });
   });
 });

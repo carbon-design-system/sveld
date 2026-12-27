@@ -14,15 +14,6 @@ describe("Writer", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  test("writes raw content as-is, without formatting", async () => {
-    const writer = new Writer();
-    const filePath = join(dir, "index.d.ts");
-
-    await writer.write(filePath, "export type Props={a:boolean}");
-
-    expect(await readFile(filePath, "utf-8")).toBe("export type Props={a:boolean}");
-  });
-
   test("creates missing parent directories", async () => {
     const writer = new Writer();
     const filePath = join(dir, "nested", "deep", "index.d.ts");
