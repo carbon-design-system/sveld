@@ -43,8 +43,11 @@ export function resolveSvelteEntry(entryPoint?: string): SvelteEntryResolution {
   try {
     pkg = parsePackageJson(JSON.parse(readFileSync(pkg_path, "utf-8")));
   } catch (error) {
-    console.error("Error reading package.json:", error);
-    throw error;
+    return {
+      entry: null,
+      configured: true,
+      message: `Could not read package.json: ${error instanceof Error ? error.message : String(error)}`,
+    };
   }
   const svelteField = pkg.svelte?.trim();
 
