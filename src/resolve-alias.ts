@@ -4,7 +4,7 @@ import { asRelativeSourcePath } from "./brands";
 import { findUp } from "./fs-listing";
 import { escapeRegExp } from "./parser/utils";
 import { MODULE_EXTENSIONS, normalizeSeparators } from "./path";
-import { type ParsedTsConfig, parseTsConfig } from "./validate";
+import { parseTsConfig } from "./validate";
 
 const CONFIG_FILE_NAMES = ["tsconfig.json", "jsconfig.json"];
 
@@ -34,7 +34,14 @@ function patternPrefixLength(pattern: string): number {
   return wildcardIndex === -1 ? pattern.length : wildcardIndex;
 }
 
-function parseConfig(configPath: string, configCache: Map<string, ParsedTsConfig | null>): ParsedTsConfig | null {
+interface PathConfig {
+  /** Absolute, from the config that sets it. */
+  baseUrl?: string;
+  /** Mappings resolve from `baseUrl`, else from the `dir` of the config that lists them. */
+  paths: Record<string, { dir: string; mappings: string[] }>;
+}
+
+function parseConfig(configPath: string, configCache: Map<string, PathConfig | null>): PathConfig | null {
   if (configCache.has(configPath)) {
     return configCache.get(configPath) ?? null;
   }
@@ -51,25 +58,23 @@ function parseConfig(configPath: string, configCache: Map<string, ParsedTsConfig
       const jsonContent = content.replace(COMMENT_PATTERN, "");
       parsed = JSON.parse(jsonContent);
     }
-    const config = parseTsConfig(parsed);
+    const { extends: base, compilerOptions } = parseTsConfig(parsed);
+    const dir = dirname(configPath);
+    const config: PathConfig = { paths: {} };
 
-    if (config.extends) {
-      const baseConfigPath = isAbsolute(config.extends) ? config.extends : resolve(dirname(configPath), config.extends);
+    if (base) {
+      const baseConfigPath = resolve(dir, base);
       const fullBaseConfigPath = baseConfigPath.endsWith(".json") ? baseConfigPath : `${baseConfigPath}.json`;
 
       if (existsSync(fullBaseConfigPath)) {
         const baseConfig = parseConfig(fullBaseConfigPath, configCache);
-        if (baseConfig) {
-          config.compilerOptions = {
-            ...baseConfig.compilerOptions,
-            ...config.compilerOptions,
-            paths: {
-              ...baseConfig.compilerOptions?.paths,
-              ...config.compilerOptions?.paths,
-            },
-          };
-        }
+        config.baseUrl = baseConfig?.baseUrl;
+        Object.assign(config.paths, baseConfig?.paths);
       }
+    }
+    if (compilerOptions?.baseUrl !== undefined) config.baseUrl = resolve(dir, compilerOptions.baseUrl);
+    for (const [pattern, mappings] of Object.entries(compilerOptions?.paths ?? {})) {
+      config.paths[pattern] = { dir, mappings };
     }
 
     configCache.set(configPath, config);
@@ -111,7 +116,7 @@ function getPatternRegex(pattern: string): RegExp {
  * once per instance.
  */
 export class PathAliases {
-  private readonly configs = new Map<string, ParsedTsConfig | null>();
+  private readonly configs = new Map<string, PathConfig | null>();
 
   /**
    * Patterns are tried longest literal prefix first (like `tsc`), not in
@@ -124,16 +129,14 @@ export class PathAliases {
     }
 
     const configPath = findUp(fromDir, CONFIG_FILE_NAMES);
-    const compilerOptions = configPath ? parseConfig(configPath, this.configs)?.compilerOptions : undefined;
-    const paths = compilerOptions?.paths;
-    if (!configPath || !compilerOptions || !paths) {
+    const config = configPath && parseConfig(configPath, this.configs);
+    if (!config || Object.keys(config.paths).length === 0) {
       return { resolved: importPath, unresolved: true, searched: "no tsconfig/jsconfig paths found" };
     }
 
-    const resolvedBaseUrl = resolve(dirname(configPath), compilerOptions.baseUrl ?? ".");
-    const patterns = Object.entries(paths).sort(([a], [b]) => patternPrefixLength(b) - patternPrefixLength(a));
+    const patterns = Object.entries(config.paths).sort(([a], [b]) => patternPrefixLength(b) - patternPrefixLength(a));
 
-    for (const [pattern, mappings] of patterns) {
+    for (const [pattern, { dir, mappings }] of patterns) {
       const match = importPath.match(getPatternRegex(pattern));
       if (!match) continue;
 
@@ -144,7 +147,7 @@ export class PathAliases {
           resolvedPath = resolvedPath.replace("*", match[i]);
         }
 
-        const fullPath = resolve(resolvedBaseUrl, resolvedPath);
+        const fullPath = resolve(config.baseUrl ?? dir, resolvedPath);
         firstCandidate ??= fullPath;
         if (pathAliasTargetExists(fullPath)) {
           return { resolved: fullPath, unresolved: false, searched: configPath };
