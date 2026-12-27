@@ -36,7 +36,6 @@ import {
   trackAdditionalTypeDependencyNode,
 } from "./type-resolution";
 import { importSpecifierImportedName } from "./value-imports";
-import { resolveLocalVarJSDoc } from "./variable-jsdoc";
 import { nodeTypeGuard } from "./walk";
 
 const IDENTIFIER_AT_REGEX = /[A-Za-z_$][\w$]*/y;
@@ -630,7 +629,7 @@ function splitMemberNameAndType(member: string): { name: string; type: string } 
 export function registerTypedDispatcherEvents(
   ctx: ParserContext,
   typeArgument: TSNode | undefined,
-  dispatcherName: string,
+  jsdocType: string | undefined,
   fallbackSource: SourceRange | undefined,
 ) {
   if (typeArgument) {
@@ -641,7 +640,6 @@ export function registerTypedDispatcherEvents(
     return;
   }
 
-  const jsdocType = resolveLocalVarJSDoc(ctx, dispatcherName)?.type;
   const genericText = jsdocType ? extractEventDispatcherGenericText(jsdocType) : undefined;
   if (!genericText) return;
 
