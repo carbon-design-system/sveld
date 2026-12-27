@@ -83,14 +83,7 @@ export function defineConfig(config: SveldConfig): SveldConfig {
 }
 
 export function resolveConfigPath(cwd: string = process.cwd()): string | null {
-  for (const name of CONFIG_FILE_NAMES) {
-    const candidate = join(cwd, name);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return null;
+  return CONFIG_FILE_NAMES.map((name) => join(cwd, name)).find((path) => existsSync(path)) ?? null;
 }
 
 // A cache-busting query, so repeated loads (tests, watch runs) see the
@@ -146,13 +139,11 @@ export async function loadConfigOption(
 // level deep so a later source's nested key doesn't drop earlier siblings;
 // arrays and functions replace.
 export function mergeConfig<T extends PluginSveldOptions = PluginSveldOptions>(
-  ...sources: Array<Partial<T> | undefined>
+  ...sources: Array<Partial<T>>
 ): Partial<T> {
   const merged: Partial<T> = {};
 
   for (const source of sources) {
-    if (!source) continue;
-
     const nested: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(source)) {
       const existing: unknown = Reflect.get(merged, key);

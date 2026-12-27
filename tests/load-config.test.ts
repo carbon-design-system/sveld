@@ -165,10 +165,6 @@ describe("mergeConfig", () => {
     });
   });
 
-  test("ignores undefined sources", () => {
-    expect(mergeConfig(undefined, { json: true }, undefined)).toEqual({ json: true });
-  });
-
   test("returns an empty object with no sources", () => {
     expect(mergeConfig()).toEqual({});
   });
