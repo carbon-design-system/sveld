@@ -73,12 +73,6 @@ export function importedBindingByName(
   return undefined;
 }
 
-// Only a member expression, never a plain identifier.
-export function importedMemberBinding(ctx: ParserContext, node: unknown): ImportedBinding | undefined {
-  if (!isMemberExpression(node)) return undefined;
-  return importedCalleeBinding(ctx, node);
-}
-
 // So `export { local }` can be written as
 // `export { imported as local } from "..."`, default and namespace
 // imports count too, unlike in `collectValueImportBindings`.

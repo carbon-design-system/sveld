@@ -177,13 +177,9 @@ function buildTypeParameterSubstitutions(
   const typeArgs = reference.typeArguments?.params;
   if (!typeParams?.length || !typeArgs?.length) return substitutions;
 
-  for (let index = 0; index < typeParams.length; index++) {
-    const paramName = typeParams[index]?.name;
-    const argNode = typeArgs[index];
-    if (!paramName || argNode?.start === undefined || argNode?.end === undefined) continue;
-
-    const argText = sourceAtPos(ctx, argNode.start, argNode.end)?.trim();
-    if (argText) substitutions.set(paramName, argText);
+  for (const [index, { name }] of typeParams.entries()) {
+    const argText = getTypeNodeText(ctx, typeArgs[index]);
+    if (argText) substitutions.set(name, argText);
   }
 
   return substitutions;
@@ -192,7 +188,6 @@ function buildTypeParameterSubstitutions(
 function buildRunesPropTypeMetadataMap(
   ctx: ParserContext,
   typeNode: TSNode | undefined,
-  localTypeDeclarations: Map<string, TSNode>,
   visitedTypeNames: Set<string> = new Set(),
 ): Map<string, RunesPropTypeMetadata> {
   const metadata = new Map<string, RunesPropTypeMetadata>();
@@ -205,11 +200,7 @@ function buildRunesPropTypeMetadataMap(
       const propName = getPropertyName(member.key);
       if (!propName) continue;
 
-      const typeStart = member.typeAnnotation?.start;
-      const typeEnd = member.typeAnnotation?.end;
-      if (typeStart === undefined || typeEnd === undefined) continue;
-
-      const type = sourceAtPos(ctx, typeStart + 1, typeEnd)?.trim();
+      const type = getTypeAnnotationText(ctx, member.typeAnnotation);
       if (!type) continue;
 
       trackAdditionalTypeDependencyNode(ctx, member.typeAnnotation?.typeAnnotation);
@@ -225,7 +216,7 @@ function buildRunesPropTypeMetadataMap(
   };
 
   const mergeNested = (nestedType: TSNode | undefined) => {
-    const nested = buildRunesPropTypeMetadataMap(ctx, nestedType, localTypeDeclarations, visitedTypeNames);
+    const nested = buildRunesPropTypeMetadataMap(ctx, nestedType, visitedTypeNames);
     for (const [propName, memberMetadata] of nested) metadata.set(propName, memberMetadata);
   };
 
@@ -256,11 +247,11 @@ function buildRunesPropTypeMetadataMap(
       const typeName = getTypeReferenceName(typeNode.typeName);
       if (!typeName || visitedTypeNames.has(typeName)) break;
 
-      const declaration = localTypeDeclarations.get(typeName);
+      const declaration = ctx.localTypeDeclarationsByName.get(typeName)?.node;
       if (!declaration) break;
 
       visitedTypeNames.add(typeName);
-      const nestedMetadata = buildRunesPropTypeMetadataMap(ctx, declaration, localTypeDeclarations, visitedTypeNames);
+      const nestedMetadata = buildRunesPropTypeMetadataMap(ctx, declaration, visitedTypeNames);
       visitedTypeNames.delete(typeName);
 
       const substitutions = buildTypeParameterSubstitutions(ctx, declaration, typeNode);
@@ -280,10 +271,6 @@ function buildRunesPropTypeMetadataMap(
   }
 
   return metadata;
-}
-
-function localTypeDeclarationNodes(ctx: ParserContext): Map<string, TSNode> {
-  return new Map(Array.from(ctx.localTypeDeclarationsByName, ([name, declaration]) => [name, declaration.node]));
 }
 
 function buildCustomElementPropConfigs(
@@ -337,17 +324,8 @@ function collectScriptTypeDeclaration(
   }
 }
 
-// Runs before any walk. `localTypeDeclarationsByName` holds a live
-// `node` from this tree, read only during this call; after that, only
-// the extracted `.code` string is used.
+// Runs before any walk.
 export function collectScriptTypeInfo(ctx: ParserContext, parsed: AST.Root) {
-  ctx.runesPropsDeclarationMetadataByDeclaratorStart.clear();
-  ctx.explicitVariableTypesByName.clear();
-  ctx.explicitVariableTypeNodesByName.clear();
-  ctx.typeImportBindingsByLocalName.clear();
-  ctx.localTypeDeclarationsByName.clear();
-  ctx.additionalTypeDependencyNodes.length = 0;
-  ctx.typedRunesPropsDeclarations.length = 0;
   if (!ctx.source) return;
 
   ctx.scriptLanguage = resolveScriptLanguage(parsed);
@@ -396,11 +374,9 @@ export function collectScriptTypeInfo(ctx: ParserContext, parsed: AST.Root) {
     if (statement.type !== "VariableDeclaration") continue;
     for (const { id } of statement.declarations) {
       if (id.type !== "Identifier") continue;
-      const explicitType = getTypeAnnotationText(ctx, id.typeAnnotation);
-      if (!explicitType) continue;
-      const typeNode = id.typeAnnotation?.typeAnnotation;
-      ctx.explicitVariableTypesByName.set(id.name, explicitType);
-      if (typeNode) ctx.explicitVariableTypeNodesByName.set(id.name, typeNode);
+      const type = getTypeAnnotationText(ctx, id.typeAnnotation);
+      const node = id.typeAnnotation?.typeAnnotation;
+      if (type && node) ctx.explicitVariableTypesByName.set(id.name, { type, node });
     }
   }
 
@@ -417,7 +393,7 @@ export function collectScriptTypeInfo(ctx: ParserContext, parsed: AST.Root) {
       const effectiveTypeNode = annotation?.typeAnnotation ?? castTypeNode;
 
       const canonicalType = annotation ? getTypeAnnotationText(ctx, annotation) : getTypeNodeText(ctx, castTypeNode);
-      const metadata = buildRunesPropTypeMetadataMap(ctx, effectiveTypeNode, localTypeDeclarationNodes(ctx));
+      const metadata = buildRunesPropTypeMetadataMap(ctx, effectiveTypeNode);
       const referencedImportedTypes = new Set<string>();
       const referencedLocalTypes = new Set<string>();
       collectReferencedTypeDependencies(ctx, effectiveTypeNode, referencedImportedTypes, referencedLocalTypes);
@@ -659,7 +635,7 @@ export function registerTypedDispatcherEvents(
   fallbackSource: SourceRange | undefined,
 ) {
   if (typeArgument) {
-    for (const [name, member] of buildRunesPropTypeMetadataMap(ctx, typeArgument, localTypeDeclarationNodes(ctx))) {
+    for (const [name, member] of buildRunesPropTypeMetadataMap(ctx, typeArgument)) {
       ctx.typedDispatcherEventNames.add(name);
       addDispatchedEvent(ctx, { name, detail: member.type, has_argument: true, source: member.source });
     }

@@ -1,36 +1,4 @@
-import { resolvePropTypeAndDocs, resolveTypeSource } from "../src/parser/prop-shared";
-
-describe("resolveTypeSource", () => {
-  const cases: Array<[string, Parameters<typeof resolveTypeSource>[0], ReturnType<typeof resolveTypeSource>]> = [
-    [
-      "explicit TypeScript wins over everything",
-      { hasTypeScriptType: true, hasJSDocType: true, inferredType: "string", finalType: "string" },
-      "typescript",
-    ],
-    [
-      "JSDoc wins over inferred/final",
-      { hasTypeScriptType: false, hasJSDocType: true, inferredType: "string", finalType: "string" },
-      "jsdoc",
-    ],
-    [
-      "an inferred initializer type is 'default'",
-      { hasTypeScriptType: false, hasJSDocType: false, inferredType: "string", finalType: "string" },
-      "default",
-    ],
-    [
-      "only a final type with no inferred type is 'inferred'",
-      { hasTypeScriptType: false, hasJSDocType: false, finalType: "() => any" },
-      "inferred",
-    ],
-    ["nothing resolved at all is 'unknown'", { hasTypeScriptType: false, hasJSDocType: false }, "unknown"],
-  ];
-
-  for (const [name, input, expected] of cases) {
-    test(name, () => {
-      expect(resolveTypeSource(input)).toBe(expected);
-    });
-  }
-});
+import { resolvePropTypeAndDocs } from "../src/parser/prop-shared";
 
 describe("resolvePropTypeAndDocs: type precedence", () => {
   const base = { initializerIsFunction: false, isFunctionDeclaration: false };

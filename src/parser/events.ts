@@ -52,7 +52,6 @@ export function detailNamesBoundInNestedScope(
   node: unknown,
   names?: Set<string>,
 ): Set<string> | undefined {
-  if (!node || typeof node !== "object" || !("type" in node)) return names;
   if (isIdentifier(node)) {
     if (!isBoundInNestedScope(ctx, node.name)) return names;
     const found = names ?? new Set<string>();
@@ -83,7 +82,6 @@ function deriveDetailType(source: DetailTypeSource, node: unknown): string | und
 // for anything but an object or array literal, so `dispatch("count", 5)`
 // still types as `5`.
 export function deriveLiteralDetailType(source: DetailTypeSource, node: unknown): string | undefined {
-  if (!node || typeof node !== "object" || !("type" in node)) return undefined;
   if (isObjectExpression(node)) return buildObjectLiteralDetailType(source, node);
   if (isArrayExpression(node)) return buildArrayLiteralDetailType(source, node);
   return undefined;

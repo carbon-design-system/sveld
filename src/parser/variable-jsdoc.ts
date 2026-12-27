@@ -123,7 +123,7 @@ export function findVariableTypeAndDescription(
 
   const cached = variableJsDocEntry(ctx, varName);
 
-  const explicitType = ctx.explicitVariableTypesByName.get(varName);
+  const explicitType = ctx.explicitVariableTypesByName.get(varName)?.type;
   if (explicitType) return { type: explicitType, description: cached?.description, internal: cached?.internal };
 
   // A JSDoc block without `@type` only types a TS-annotated
@@ -136,9 +136,8 @@ export function findVariableTypeAndDescription(
 // detail), so its TS annotation's dependencies reach the `.d.ts`.
 export function findTrackedVariableType(ctx: ParserContext, name: string) {
   const varInfo = findVariableTypeAndDescription(ctx, name);
-  if (varInfo && varInfo.type === ctx.explicitVariableTypesByName.get(name)) {
-    trackAdditionalTypeDependencyNode(ctx, ctx.explicitVariableTypeNodesByName.get(name));
-  }
+  const explicit = ctx.explicitVariableTypesByName.get(name);
+  if (explicit && varInfo?.type === explicit.type) trackAdditionalTypeDependencyNode(ctx, explicit.node);
   return varInfo;
 }
 

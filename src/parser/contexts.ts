@@ -33,7 +33,7 @@ import {
 } from "./props";
 import { isBoundInNestedScope, isCalleeBoundInNestedScope } from "./scopes";
 import { sourceForExpression, sourceRangeFromNode } from "./source-position";
-import { importedMemberBinding, importPath } from "./value-imports";
+import { importedCalleeBinding, importPath } from "./value-imports";
 import { findTrackedVariableType, findVariableJsDoc, resolveLocalVarJSDoc } from "./variable-jsdoc";
 
 /**
@@ -388,7 +388,7 @@ function resolveContextKey(
   if (node.type === "MemberExpression") {
     // As for an identifier, only an unshadowed name is the import.
     const importBinding =
-      depth === 0 && isCalleeBoundInNestedScope(ctx, node) ? undefined : importedMemberBinding(ctx, node);
+      depth === 0 && isCalleeBoundInNestedScope(ctx, node) ? undefined : importedCalleeBinding(ctx, node);
     if (importBinding) return pendingContextKey(importBinding);
   }
 

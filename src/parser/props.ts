@@ -22,14 +22,13 @@ import { extractJsDocType } from "./jsdoc";
 import { defaultSourceText, nodeSourceText, sourceAtPos, sourceForExpression } from "./source-position";
 import { buildFunctionDeclarationSignature, trackAdditionalTypeDependencyNode } from "./type-resolution";
 import { formatParamList } from "./utils";
-import { importedMemberBinding } from "./value-imports";
+import { importedCalleeBinding } from "./value-imports";
 import { findTrackedVariableType, findVariableTypeAndDescription, resolveLocalVarJSDoc } from "./variable-jsdoc";
 import { collectReturnArguments } from "./walk";
 
 type FunctionNode = FunctionDeclaration | FunctionExpression | ArrowFunctionExpression;
 
 export function addProp(ctx: ParserContext, prop_name: string, data: ComponentProp) {
-  if (!prop_name) return;
   trackPropLocalName(ctx, prop_name);
 
   const existing = ctx.props.get(prop_name);
@@ -191,7 +190,7 @@ function processInitializerWithoutAssertion(ctx: ParserContext, init: unknown, d
       // in the literal.
       return withPendingConstDefault(
         result(nodeSourceText(ctx, node), isNumericConstant(node) ? "number" : undefined),
-        importedMemberBinding(ctx, node),
+        importedCalleeBinding(ctx, node),
       );
     case "TemplateLiteral":
       return result(nodeSourceText(ctx, node), "string");
@@ -543,7 +542,7 @@ const SVELTE_STORE_TYPES = new Map([
 const STORE_VALUE_TYPE_REGEX = /^(?:import\("svelte\/store"\)\.)?(?:Writable|Readable)<([\s\S]*)>$/;
 
 // `T` is the type argument, else the initial value's type, else `any`;
-// any call but `writable`/`readable`/`derived` gives `undefined`.
+// any call outside `SVELTE_STORE_TYPES` gives `undefined`.
 export function svelteStoreType(ctx: ParserContext, call: CallExpression): string | undefined {
   const binding = isIdentifier(call.callee) ? ctx.valueImportBindingsByLocalName.get(call.callee.name) : undefined;
   const store = binding?.source === "svelte/store" ? SVELTE_STORE_TYPES.get(binding.importedName) : undefined;
