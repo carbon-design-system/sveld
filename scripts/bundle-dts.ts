@@ -6,11 +6,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "@typescript/typescript6";
 
-const ENTRY_TO_SUBPATH = {
-  index: "sveld",
-  browser: "sveld/browser",
-} as const;
-
 const TS_EXT_RE = /\.tsx?$/;
 const DECL_EXT_RE = /\.(js|ts|d\.ts)$/;
 const EXPORT_RE = /^export\b/;
@@ -18,10 +13,7 @@ const EXPORT_DEFAULT_RE = /^export\s+default\b/;
 const EXPORT_DEFAULT_PREFIX_RE = /^export\s+default\s+/;
 const EXPORT_PREFIX_RE = /^export\s+/;
 
-type EntryName = keyof typeof ENTRY_TO_SUBPATH;
-
 export interface BundleDtsEntry {
-  name: EntryName;
   source: string;
   outFile: string;
 }
@@ -41,16 +33,9 @@ export async function bundleDts(opts: { root: string; entries: BundleDtsEntry[] 
     srcRoot,
   );
 
-  const entryDtsByName = new Map<EntryName, string>();
-  for (const entry of entries) {
-    entryDtsByName.set(entry.name, sourceToDtsPath(entry.source, srcRoot, emitted));
-  }
-
   await Promise.all(
     entries.map(async (entry) => {
-      const entryDts = entryDtsByName.get(entry.name);
-      if (!entryDts) throw new Error(`missing entry dts for ${entry.name}`);
-      const text = rollupDts(entryDts, entry.name, emitted, entryDtsByName);
+      const text = rollupDts(sourceToDtsPath(entry.source, srcRoot, emitted), emitted);
       await mkdir(dirname(entry.outFile), { recursive: true });
       await writeFile(entry.outFile, text.endsWith("\n") ? text : `${text}\n`);
     }),
@@ -116,19 +101,7 @@ function sourceToDtsPath(source: string, srcRoot: string, emitted: Map<string, s
   throw new Error(`no declaration emit for ${source} (expected …/${rel})\nhave: ${[...emitted.keys()].join("\n")}`);
 }
 
-function entryOfDtsPath(dtsPath: string, entryDtsByName: Map<EntryName, string>): EntryName | null {
-  for (const [name, path] of entryDtsByName) {
-    if (path === dtsPath) return name;
-  }
-  return null;
-}
-
-function rollupDts(
-  entryDts: string,
-  entryName: EntryName,
-  emitted: Map<string, string>,
-  entryDtsByName: Map<EntryName, string>,
-): string {
+function rollupDts(entryDts: string, emitted: Map<string, string>): string {
   const reachable = new Set<string>();
   const externalLines = new Map<string, string>();
 
@@ -144,33 +117,13 @@ function rollupDts(
           continue;
         }
 
-        let resolved: string;
-        try {
-          resolved = resolveDts(file, spec, emitted);
-        } catch {
-          externalLines.set(stmt.getText(sf), stmt.getText(sf));
-          continue;
-        }
-
-        const resolvedEntry = entryOfDtsPath(resolved, entryDtsByName);
-        if (resolvedEntry && resolvedEntry !== entryName) {
-          const subpath = ENTRY_TO_SUBPATH[resolvedEntry];
-          const rewritten = rewriteModuleSpecifier(stmt.getText(sf), spec, subpath);
-          externalLines.set(rewritten, rewritten);
-          continue;
-        }
-        visit(resolved);
+        visit(resolveDts(file, spec, emitted));
         continue;
       }
 
       // Follow `import("./relative").Name` type queries embedded in declarations.
       for (const importSpec of collectImportTypeSpecs(stmt)) {
-        if (!isRelative(importSpec)) continue;
-        try {
-          visit(resolveDts(file, importSpec, emitted));
-        } catch {
-          // Leave unresolved import() types for the rewrite pass / tsc.
-        }
+        if (isRelative(importSpec)) visit(resolveDts(file, importSpec, emitted));
       }
     }
   };
@@ -203,7 +156,6 @@ function rollupDts(
 
       const names = declaredNames(stmt);
       const text = stmt.getText(sf).trim();
-      if (!text || text === "{}" || text === "export {}") continue;
 
       const decl: Decl = { names, text, node: stmt, sourceFile: sf };
       allDecls.push(decl);
@@ -283,11 +235,7 @@ function collectPublicBindings(
   emitted: Map<string, string>,
   declsByFileAndName: Map<string, Map<string, Decl>>,
   markPublic: (decl: Decl, exportAs: string) => void,
-  stack = new Set<string>(),
 ): void {
-  if (stack.has(entryDts)) return;
-  stack.add(entryDts);
-
   const sf = parseDts(entryDts, emitted);
 
   for (const stmt of sf.statements) {
@@ -306,11 +254,6 @@ function collectPublicBindings(
             const decl = resolveNameInFile(entryDts, localName, emitted, declsByFileAndName);
             if (decl) markPublic(decl, publicName);
           }
-        }
-      } else if (!stmt.exportClause && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
-        const spec = stmt.moduleSpecifier.text;
-        if (isRelative(spec)) {
-          collectPublicBindings(resolveDts(entryDts, spec, emitted), emitted, declsByFileAndName, markPublic, stack);
         }
       }
       continue;
@@ -520,24 +463,12 @@ function moduleSpecifierOf(stmt: ts.Statement): string | undefined {
   return undefined;
 }
 
-function rewriteModuleSpecifier(text: string, fromSpec: string, toSpec: string): string {
-  const escaped = fromSpec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`(['"])${escaped}\\1`), `$1${toSpec}$1`);
-}
-
 function resolveDts(fromFile: string, spec: string, emitted: Map<string, string>): string {
   const bare = spec.replace(DECL_EXT_RE, "");
   const dir = dirname(fromFile);
   const candidates = [norm(join(dir, `${bare}.d.ts`)), norm(join(dir, bare, "index.d.ts"))];
   for (const c of candidates) {
     if (emitted.has(c)) return c;
-  }
-  for (const c of candidates) {
-    const idx = c.lastIndexOf("/src/");
-    const tail = idx >= 0 ? c.slice(idx + 1) : c.split("/").slice(-2).join("/");
-    for (const key of emitted.keys()) {
-      if (key.endsWith(tail) || key.endsWith(`/${tail}`)) return key;
-    }
   }
   throw new Error(`cannot resolve "${spec}" from ${fromFile}\ntried: ${candidates.join(", ")}`);
 }

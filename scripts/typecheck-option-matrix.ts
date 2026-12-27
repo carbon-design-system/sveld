@@ -90,8 +90,6 @@ export interface RunOptionMatrixOptions {
   root?: string;
   /** Only fixtures whose parsed component passes, e.g. legacy-only for Svelte 3/4. */
   filter?: (component: ComponentDocApi) => boolean;
-  /** Added to each set's `tsconfig.json`. Not `skipLibCheck`: it skips the generated `.d.ts` too. */
-  compilerOptions?: Record<string, unknown>;
 }
 
 interface Fixture {
@@ -138,13 +136,7 @@ async function loadFixtures(names?: string[]): Promise<Fixture[]> {
   return loaded.filter((fixture) => fixture !== null);
 }
 
-function writeSet(
-  setDir: string,
-  set: OptionSet,
-  fixtures: Fixture[],
-  write: RunOptionMatrixOptions["write"],
-  compilerOptions: RunOptionMatrixOptions["compilerOptions"],
-) {
+function writeSet(setDir: string, set: OptionSet, fixtures: Fixture[], write: RunOptionMatrixOptions["write"]) {
   const emit = write ?? writeTsDefinition;
   for (const { dir, component, siblings } of fixtures) {
     const fixtureDir = path.join(setDir, dir);
@@ -158,7 +150,6 @@ function writeSet(
   const tsconfig = {
     extends: path.relative(setDir, FIXTURES_TSCONFIG).replace(BACKSLASH_REGEX, "/"),
     include: ["**/*.ts"],
-    ...(compilerOptions ? { compilerOptions } : {}),
   };
   writeFileSync(path.join(setDir, "tsconfig.json"), `${JSON.stringify(tsconfig, null, 2)}\n`);
 }
@@ -191,7 +182,7 @@ export async function runOptionMatrix(options: RunOptionMatrixOptions = {}): Pro
   try {
     const t1 = performance.now();
     for (const set of sets) {
-      writeSet(path.join(tmpDir, set.name), set, fixtures, options.write, options.compilerOptions);
+      writeSet(path.join(tmpDir, set.name), set, fixtures, options.write);
     }
     const t2 = performance.now();
     const results = await Promise.all(sets.map((set) => typecheckSet(path.join(tmpDir, set.name), set.name)));
