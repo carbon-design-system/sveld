@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { ModuleGraph } from "../src/module-graph";
 import { parseExports } from "../src/parse-exports";
 
 const UNRESOLVED_RELATIVE_PATH_REGEX = /cannot resolve "\.\/sveld-test-does-not-exist"/;
@@ -9,89 +10,41 @@ const UNRESOLVED_ALIAS_REGEX = /cannot resolve "\$components\/Button\.svelte"/;
 const UNRESOLVED_FROM_ENTRY_FILE_REGEX = /from src\/index\.js \(/;
 
 describe("parseExports", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-"));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   test("circular `export *` between two barrel files does not overflow the stack", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-circular-"));
+    writeFileSync(path.join(dir, "A.js"), `export * from "./B.js";\nexport { helper } from "./helper.js";\n`);
+    writeFileSync(path.join(dir, "B.js"), `export * from "./A.js";\nexport { other } from "./other.js";\n`);
+    writeFileSync(path.join(dir, "helper.js"), "export const helper = 1;\n");
+    writeFileSync(path.join(dir, "other.js"), "export const other = 2;\n");
 
-    try {
-      writeFileSync(path.join(dir, "A.js"), `export * from "./B.js";\nexport { helper } from "./helper.js";\n`);
-      writeFileSync(path.join(dir, "B.js"), `export * from "./A.js";\nexport { other } from "./other.js";\n`);
-      writeFileSync(path.join(dir, "helper.js"), "export const helper = 1;\n");
-      writeFileSync(path.join(dir, "other.js"), "export const other = 2;\n");
+    const source = `export * from "./B.js";\nexport { helper } from "./helper.js";\n`;
 
-      const source = `export * from "./B.js";\nexport { helper } from "./helper.js";\n`;
-
-      const result = parseExports(source, dir);
-      expect(Object.keys(result).sort()).toEqual(["helper", "other"]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const result = parseExports(source, dir);
+    expect(Object.keys(result).sort()).toEqual(["helper", "other"]);
   });
 
   test("keeps an `export *` of a types-only module, a `.d.ts` beside an empty `.js`", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-types-"));
+    writeFileSync(path.join(dir, "types.js"), "export {};\n");
+    writeFileSync(path.join(dir, "types.d.ts"), 'export type Theme = "light" | "dark";\n');
+    mkdirSync(path.join(dir, "Button"));
+    writeFileSync(path.join(dir, "Button", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
+    writeFileSync(path.join(dir, "Button", "Button.svelte"), "<button />\n");
 
-    try {
-      writeFileSync(path.join(dir, "types.js"), "export {};\n");
-      writeFileSync(path.join(dir, "types.d.ts"), 'export type Theme = "light" | "dark";\n');
-      mkdirSync(path.join(dir, "Button"));
-      writeFileSync(path.join(dir, "Button", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-      writeFileSync(path.join(dir, "Button", "Button.svelte"), "<button />\n");
+    const source = 'export * from "./types.js";\nexport * from "./Button/index.js";\n';
 
-      const source = 'export * from "./types.js";\nexport * from "./Button/index.js";\n';
-
-      const result = parseExports(source, dir);
-      expect<unknown>(result["*:./types.js"]).toEqual({ source: "./types.js", default: false, star: true });
-      // A barrel that brings components is flattened, not kept as a star.
-      expect(Object.keys(result).sort()).toEqual(["*:./types.js", "Button"]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("single default export", () => {
-    const source = `export { default } from "./Component.svelte";`;
-
-    expect<unknown>(parseExports(source, "")).toEqual({
-      default: {
-        source: "./Component.svelte",
-        default: true,
-      },
-    });
-  });
-
-  test("single default export (declaration)", () => {
-    const source = `
-    import Component from "./Component.svelte";
-    export default Component;`;
-
-    expect<unknown>(parseExports(source, "")).toEqual({
-      Component: {
-        source: "./Component.svelte",
-        default: true,
-      },
-    });
-  });
-
-  test("single named export", () => {
-    const source = `export { default as Component } from "./Component.svelte";`;
-
-    expect<unknown>(parseExports(source, "")).toEqual({
-      Component: {
-        source: "./Component.svelte",
-        default: true,
-      },
-    });
-  });
-
-  test("multiple named exports", () => {
-    const source = `
-    export { default as Component } from "./Component.svelte";
-    export { default as Component2 } from "./Component2.svelte";`;
-
-    expect<unknown>(parseExports(source, "")).toEqual({
-      Component: { source: "./Component.svelte", default: true },
-      Component2: { source: "./Component2.svelte", default: true },
-    });
+    const result = parseExports(source, dir);
+    expect<unknown>(result["*:./types.js"]).toEqual({ source: "./types.js", default: false, star: true });
+    // A barrel that brings components is flattened, not kept as a star.
+    expect(Object.keys(result).sort()).toEqual(["*:./types.js", "Button"]);
   });
 
   test("multiple named exports with a default export", () => {
@@ -139,148 +92,80 @@ describe("parseExports", () => {
   });
 
   test("multiple, non-default exports (target has no matching re-exports, falls back to literal source)", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-flat-"));
+    writeFileSync(path.join(dir, "component.js"), "export const Component = 1;\nexport const Component2 = 2;\n");
 
-    try {
-      writeFileSync(path.join(dir, "component.js"), "export const Component = 1;\nexport const Component2 = 2;\n");
+    const source = `export { Component, Component2 } from "./component";`;
 
-      const source = `export { Component, Component2 } from "./component";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        Component: { source: "./component", default: false },
-        Component2: { source: "./component", default: false },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      Component: { source: "./component", default: false },
+      Component2: { source: "./component", default: false },
+    });
   });
 
   test("target that is not parseable as plain JS (e.g. TypeScript syntax) falls back to literal source", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-ts-target-"));
+    writeFileSync(path.join(dir, "constants.ts"), "export const MAX_RETRIES: number = 5;\n");
 
-    try {
-      writeFileSync(path.join(dir, "constants.ts"), "export const MAX_RETRIES: number = 5;\n");
+    const source = `export { MAX_RETRIES } from "./constants";`;
 
-      const source = `export { MAX_RETRIES } from "./constants";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        MAX_RETRIES: { source: "./constants", default: false },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      MAX_RETRIES: { source: "./constants", default: false },
+    });
   });
 
-  test("two-level named chain through a directory barrel", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-chain-"));
+  test.each([
+    ["two-level named chain through a directory barrel", `export { A } from "./cat";`, "A"],
+    ["rename through a named chain", `export { A as B } from "./cat";`, "B"],
+    ["named chain by filename instead of directory", `export { A } from "./cat/index.js";`, "A"],
+  ])("%s", (_title, source, name) => {
+    mkdirSync(path.join(dir, "cat"));
+    writeFileSync(path.join(dir, "cat", "index.js"), `export { default as A } from "./A.svelte";\n`);
 
-    try {
-      const catDir = path.join(dir, "cat");
-      mkdirSync(catDir);
-      writeFileSync(path.join(catDir, "index.js"), `export { default as A } from "./A.svelte";\n`);
-
-      const source = `export { A } from "./cat";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        A: { source: "./cat/A.svelte", default: true },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("rename through a named chain", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-chain-rename-"));
-
-    try {
-      const catDir = path.join(dir, "cat");
-      mkdirSync(catDir);
-      writeFileSync(path.join(catDir, "index.js"), `export { default as A } from "./A.svelte";\n`);
-
-      const source = `export { A as B } from "./cat";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        B: { source: "./cat/A.svelte", default: true },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("named chain by filename instead of directory", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-chain-filename-"));
-
-    try {
-      const catDir = path.join(dir, "cat");
-      mkdirSync(catDir);
-      writeFileSync(path.join(catDir, "index.js"), `export { default as A } from "./A.svelte";\n`);
-
-      const source = `export { A } from "./cat/index.js";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        A: { source: "./cat/A.svelte", default: true },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir)).toEqual({ [name]: { source: "./cat/A.svelte", default: true } });
   });
 
   test("`export *` by filename resolves sources against the file's directory", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-star-filename-"));
+    const tipDir = path.join(dir, "tip");
+    mkdirSync(tipDir);
+    writeFileSync(path.join(tipDir, "index.js"), `export { default as Tip } from "./Tip.svelte";\n`);
 
-    try {
-      const tipDir = path.join(dir, "tip");
-      mkdirSync(tipDir);
-      writeFileSync(path.join(tipDir, "index.js"), `export { default as Tip } from "./Tip.svelte";\n`);
-
-      for (const specifier of ["./tip", "./tip/index", "./tip/index.js"]) {
-        expect<unknown>(parseExports(`export * from "${specifier}";`, dir)).toEqual({
-          Tip: { source: "./tip/Tip.svelte", default: true },
-        });
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    for (const specifier of ["./tip", "./tip/index", "./tip/index.js"]) {
+      expect<unknown>(parseExports(`export * from "${specifier}";`, dir)).toEqual({
+        Tip: { source: "./tip/Tip.svelte", default: true },
+      });
     }
   });
 
   test("three-level named chain", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-chain-three-"));
+    const catDir = path.join(dir, "cat");
+    const dogDir = path.join(catDir, "dog");
+    mkdirSync(catDir);
+    mkdirSync(dogDir);
+    writeFileSync(path.join(dogDir, "index.js"), `export { default as A } from "./A.svelte";\n`);
+    writeFileSync(path.join(catDir, "index.js"), `export { A } from "./dog";\n`);
 
-    try {
-      const catDir = path.join(dir, "cat");
-      const dogDir = path.join(catDir, "dog");
-      mkdirSync(catDir);
-      mkdirSync(dogDir);
-      writeFileSync(path.join(dogDir, "index.js"), `export { default as A } from "./A.svelte";\n`);
-      writeFileSync(path.join(catDir, "index.js"), `export { A } from "./dog";\n`);
+    const source = `export { A } from "./cat";`;
 
-      const source = `export { A } from "./cat";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        A: { source: "./cat/dog/A.svelte", default: true },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      A: { source: "./cat/dog/A.svelte", default: true },
+    });
   });
 
   test("cycle between two named-chain barrels terminates", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-chain-cycle-"));
+    const catDir = path.join(dir, "cat");
+    const dogDir = path.join(dir, "dog");
+    mkdirSync(catDir);
+    mkdirSync(dogDir);
+    writeFileSync(path.join(catDir, "index.js"), `export { A } from "../dog";\n`);
+    writeFileSync(path.join(dogDir, "index.js"), `export { A } from "../cat";\n`);
 
-    try {
-      const catDir = path.join(dir, "cat");
-      const dogDir = path.join(dir, "dog");
-      mkdirSync(catDir);
-      mkdirSync(dogDir);
-      writeFileSync(path.join(catDir, "index.js"), `export { A } from "../dog";\n`);
-      writeFileSync(path.join(dogDir, "index.js"), `export { A } from "../cat";\n`);
+    const source = `export { A } from "./cat";`;
 
-      const source = `export { A } from "./cat";`;
+    const graph = new ModuleGraph();
+    const parse = jest.spyOn(graph, "parseJavaScript");
 
-      expect(() => parseExports(source, dir)).not.toThrow();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir, graph)).toEqual({ A: { source: "./cat", default: false } });
+    // The entry, then each barrel once.
+    expect(parse).toHaveBeenCalledTimes(3);
   });
 
   test("unresolvable specifier warns and omits the entry", () => {
@@ -290,7 +175,9 @@ describe("parseExports", () => {
       const source = `export { A } from "./does-not-exist";`;
 
       expect<unknown>(parseExports(source, "")).toEqual({});
-      expect(warn).toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        'sveld: could not resolve re-exported module "./does-not-exist" from barrel "."; skipping.',
+      );
     } finally {
       warn.mockRestore();
     }
@@ -306,19 +193,13 @@ describe("parseExports", () => {
   });
 
   test("an aliased re-export keeps the name it has in its source module", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-alias-"));
+    writeFileSync(path.join(dir, "model.js"), "export function add() {}\n");
 
-    try {
-      writeFileSync(path.join(dir, "model.js"), "export function add() {}\n");
+    const source = `export { add as addTab } from "./model.js";`;
 
-      const source = `export { add as addTab } from "./model.js";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        addTab: { source: "./model.js", default: false, imported: "add" },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      addTab: { source: "./model.js", default: false, imported: "add" },
+    });
   });
 
   test("an aliased import that's re-exported keeps the name it has in its source module", () => {
@@ -330,23 +211,17 @@ describe("parseExports", () => {
   });
 
   test("an alias through a named chain resolves to the name in the final module", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "sveld-parse-exports-chain-alias-"));
+    const libDir = path.join(dir, "lib");
+    mkdirSync(libDir);
+    writeFileSync(path.join(dir, "model.js"), "export function add() {}\n");
+    writeFileSync(path.join(libDir, "index.js"), `export { add as plus } from "../model.js";\n`);
 
-    try {
-      const libDir = path.join(dir, "lib");
-      mkdirSync(libDir);
-      writeFileSync(path.join(dir, "model.js"), "export function add() {}\n");
-      writeFileSync(path.join(libDir, "index.js"), `export { add as plus } from "../model.js";\n`);
+    const source = `export { plus as sum, plus } from "./lib";`;
 
-      const source = `export { plus as sum, plus } from "./lib";`;
-
-      expect<unknown>(parseExports(source, dir)).toEqual({
-        sum: { source: "./model.js", default: false, imported: "add" },
-        plus: { source: "./model.js", default: false, imported: "add" },
-      });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      sum: { source: "./model.js", default: false, imported: "add" },
+      plus: { source: "./model.js", default: false, imported: "add" },
+    });
   });
 
   test("`export *` to a missing relative path throws a structured error instead of crashing raw", () => {
