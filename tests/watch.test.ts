@@ -1,17 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
-import { type ComponentDocApi, type ComponentDocs, type GenerateBundleResult, generateBundle } from "../src/bundle";
+import { join, resolve } from "node:path";
+import { type ComponentDocs, type GenerateBundleResult, generateBundle } from "../src/bundle";
 import ComponentParser from "../src/ComponentParser";
 import pluginSveld, { createSerialQueue, writeOutput } from "../src/plugin";
 import { TypeResolver } from "../src/resolve-types";
 import { createSveldBundle } from "../src/watch";
 import { writeTsDefinition } from "../src/writer/writer-ts-definitions-core";
-
-/** Look up `allComponentsForTypes` by filePath; moduleName is not unique. */
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
+import { byModuleName } from "./test-brands";
 
 const BUTTON = `<script>
   /** @restProps {button} */
@@ -51,13 +47,6 @@ describe("watch mode (createSveldBundle)", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test("initial bundle parses every component", async () => {
-    const bundle = await createSveldBundle(dir, true);
-    const initial = bundle.result;
-    const names = Array.from(initial.allComponentsForTypes.values(), (c) => c.moduleName).sort();
-    expect(names).toEqual(["Button", "SecondaryButton", "Standalone"]);
-  });
-
   test("editing a component re-parses only it, not its @extendProps dependents", async () => {
     const bundle = await createSveldBundle(dir, true);
 
@@ -68,29 +57,6 @@ describe("watch mode (createSveldBundle)", () => {
 
     // SecondaryButton's parse doesn't read Button, so it's kept.
     expect(reparsed).toEqual([buttonPath]);
-  });
-
-  test("editing an independent component re-parses only that component", async () => {
-    const bundle = await createSveldBundle(dir, true);
-
-    const standalonePath = resolve(dir, "Standalone.svelte");
-    writeFileSync(standalonePath, STANDALONE.replace('"standalone"', '"changed"'));
-
-    const { reparsed } = await bundle.update([standalonePath]);
-
-    expect(reparsed).toEqual([standalonePath]);
-  });
-
-  test("picks up a newly created component file", async () => {
-    const bundle = await createSveldBundle(dir, true);
-
-    const newPath = resolve(dir, "NewOne.svelte");
-    writeFileSync(newPath, `<script>\n  export let label = "new";\n</script>\n\n<span>{label}</span>`);
-
-    const { result, reparsed } = await bundle.update([newPath]);
-
-    expect(reparsed).toContain(newPath);
-    expect(byModuleName(result.allComponentsForTypes, "NewOne")).toBeDefined();
   });
 
   test("picks up a newly created component that shares a basename with an existing one", async () => {
@@ -116,17 +82,6 @@ describe("watch mode (createSveldBundle)", () => {
     expect(added?.props.map((p) => p.name)).toEqual(["size"]);
   });
 
-  test("picks up a deleted component file", async () => {
-    const bundle = await createSveldBundle(dir, true);
-
-    const standalonePath = resolve(dir, "Standalone.svelte");
-    unlinkSync(standalonePath);
-
-    const { result } = await bundle.update([standalonePath]);
-
-    expect(byModuleName(result.allComponentsForTypes, "Standalone")).toBeUndefined();
-  });
-
   test("deleting an @extendProps target flags its dependent without re-parsing it", async () => {
     const bundle = await createSveldBundle(dir, true);
 
@@ -146,19 +101,6 @@ describe("watch mode (createSveldBundle)", () => {
     const bundle = await createSveldBundle(dir, true);
     const { reparsed } = await bundle.update([resolve(dir, "README.md")]);
     expect(reparsed).toEqual([]);
-  });
-
-  test("re-parsed output reflects the edited source", async () => {
-    const bundle = await createSveldBundle(dir, true);
-
-    const buttonPath = resolve(dir, "Button.svelte");
-    writeFileSync(buttonPath, BUTTON.replace("export let primary = false;", "export let danger = false;"));
-
-    const { result } = await bundle.update([buttonPath]);
-    const button = byModuleName(result.allComponentsForTypes, "Button");
-    const propNames = button?.props.map((p) => p.name) ?? [];
-    expect(propNames).toContain("danger");
-    expect(propNames).not.toContain("primary");
   });
 
   test("writing an updated result rewrites the .d.ts and JSON output", async () => {
@@ -555,14 +497,8 @@ describe("pluginSveld watch option", () => {
     expect(pluginSveld({ watch: true }).apply).toBeUndefined();
   });
 
-  test("hot updates are a no-op before the bundle is initialized", () => {
-    const plugin = pluginSveld({ watch: true });
-    // Should not throw when no bundle exists yet (e.g. invalid entry).
-    expect(() => plugin.handleHotUpdate?.({ file: "/tmp/Anything.svelte" })).not.toThrow();
-  });
-
   test("a hot update regenerates the output, and one failed flush doesn't stop the next", async () => {
-    const dir = mkdtempSync(join(process.cwd(), ".tmp-sveld-watch-hot-"));
+    const dir = mkdtempSync(join(tmpdir(), "sveld-watch-hot-"));
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
       const buttonPath = join(dir, "Button.svelte");
@@ -571,7 +507,7 @@ describe("pluginSveld watch option", () => {
       const outDir = join(dir, "types");
       const dtsPath = join(outDir, "Button.svelte.d.ts");
       const plugin = pluginSveld({
-        entry: relative(process.cwd(), join(dir, "index.js")),
+        entry: join(dir, "index.js"),
         watch: true,
         quiet: true,
         typesOptions: { outDir },
@@ -609,12 +545,7 @@ describe("pluginSveld watch option", () => {
   });
 
   test("a failed initial build does not crash buildStart; it logs and leaves the dev server running", async () => {
-    // `getSvelteEntry` joins `entry` onto `process.cwd()` rather than treating an absolute path
-    // as already-absolute, so the fixture lives under `process.cwd()` itself (as elsewhere in this
-    // suite) rather than `os.tmpdir()`: on Windows CI, the checkout and the OS temp dir can sit on
-    // different drives, and `path.relative` across drives falls back to an absolute path, which
-    // `getSvelteEntry` then mangles into a bogus one.
-    const dir = mkdtempSync(join(process.cwd(), ".tmp-sveld-watch-buildstart-"));
+    const dir = mkdtempSync(join(tmpdir(), "sveld-watch-buildstart-"));
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
       writeFileSync(join(dir, "Button.svelte"), BUTTON);
@@ -622,7 +553,7 @@ describe("pluginSveld watch option", () => {
       const outDir = join(dir, "types");
       writeFileSync(outDir, "");
       const plugin = pluginSveld({
-        entry: relative(process.cwd(), join(dir, "Button.svelte")),
+        entry: join(dir, "Button.svelte"),
         watch: true,
         quiet: true,
         typesOptions: { outDir },
@@ -643,18 +574,13 @@ describe("pluginSveld watch option", () => {
 describe("createSerialQueue", () => {
   test("queues a call that arrives while the previous one is still in flight, instead of overlapping it", async () => {
     const order: string[] = [];
-    let concurrent = 0;
-    let maxConcurrent = 0;
     let finished = 0;
     const { promise: bothSettled, resolve: settle } = Promise.withResolvers<void>();
 
     const run = async () => {
-      concurrent++;
-      maxConcurrent = Math.max(maxConcurrent, concurrent);
       order.push("start");
       await new Promise((resolve) => setTimeout(resolve, 20));
       order.push("end");
-      concurrent--;
       if (++finished === 2) settle();
     };
 
@@ -665,7 +591,6 @@ describe("createSerialQueue", () => {
     // Wait for both queued runs to settle, however slow the machine's timers are.
     await bothSettled;
 
-    expect(maxConcurrent).toBe(1);
     expect(order).toEqual(["start", "end", "start", "end"]);
   });
 

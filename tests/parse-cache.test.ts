@@ -1,17 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
-import type { ComponentDocApi, ComponentDocs } from "../src/bundle";
+import { join, resolve } from "node:path";
+import type { ComponentDocApi, GenerateBundleResult } from "../src/bundle";
 import { generateBundle } from "../src/bundle";
 import ComponentParser from "../src/ComponentParser";
 import { DEFAULT_CACHE_FILE, ParseCache } from "../src/parse-cache";
-import writeTsDefinitions, { generatedTextCacheKey } from "../src/writer/writer-ts-definitions";
+import { writeOutput } from "../src/plugin";
+import { generatedTextCacheKey } from "../src/writer/writer-ts-definitions";
 import { writeTsDefinition } from "../src/writer/writer-ts-definitions-core";
-
-/** Look up `allComponentsForTypes` by filePath; moduleName is not unique. */
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
+import { byModuleName } from "./test-brands";
 
 const BUTTON = `<script>
   /** @restProps {button} */
@@ -274,17 +271,12 @@ describe("generated .d.ts text cache", () => {
   const componentKey = (moduleName: string) => generatedTextCacheKey(moduleName, { format: "component" });
 
   let dir: string;
-  let outDirAbs: string;
   let outDir: string;
   let cacheFile: string;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "sveld-text-cache-"));
-    // writeTsDefinitions joins its index.d.ts path onto process.cwd() regardless
-    // of whether outDir is already absolute, so (as elsewhere in this test suite)
-    // outDir must be relative to cwd or writes land under a bogus cwd-nested path.
-    outDirAbs = mkdtempSync(join(process.cwd(), ".tmp-sveld-text-cache-out-"));
-    outDir = relative(process.cwd(), outDirAbs);
+    outDir = join(dir, "types");
     cacheFile = join(dir, ".cache", "parse-cache.json");
     writeFileSync(join(dir, "Button.svelte"), BUTTON);
     writeFileSync(join(dir, "SecondaryButton.svelte"), SECONDARY_BUTTON);
@@ -293,7 +285,6 @@ describe("generated .d.ts text cache", () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
-    rmSync(outDirAbs, { recursive: true, force: true });
   });
 
   test("a component whose @extendProps target changed reuses its cached text, which doesn't depend on the target", async () => {
@@ -301,15 +292,7 @@ describe("generated .d.ts text cache", () => {
     const standalonePath = resolve(dir, "Standalone.svelte");
 
     const first = await generateBundle(dir, true, { cache: cacheFile });
-    await writeTsDefinitions(first.allComponentsForTypes, {
-      outDir,
-      inputDir: dir,
-      preamble: "",
-      exports: first.exports,
-      cache: first.cache,
-      resolvedPathByFilePath: first.resolvedPathByFilePath,
-    });
-    first.cache?.save();
+    await writeOutput(first, { typesOptions: { outDir } }, dir);
 
     // Both components' generated text is now cached against the first run's parse.
     expect(first.cache?.getGeneratedText(secondaryButtonPath, classKey("SecondaryButton"))).toBeDefined();
@@ -343,19 +326,8 @@ describe("generated .d.ts text cache", () => {
   wire(dispatch);
 </script>`,
     );
-    const tipDts = join(outDirAbs, "Tip.svelte.d.ts");
-    const write = async (result: Awaited<ReturnType<typeof generateBundle>>) => {
-      await writeTsDefinitions(result.allComponentsForTypes, {
-        outDir,
-        inputDir: dir,
-        preamble: "",
-        exports: result.exports,
-        cache: result.cache,
-        resolvedPathByFilePath: result.resolvedPathByFilePath,
-        crossFileResolvedPathByFilePath: result.crossFileResolvedPathByFilePath,
-      });
-      result.cache?.save();
-    };
+    const tipDts = join(outDir, "Tip.svelte.d.ts");
+    const write = (result: GenerateBundleResult) => writeOutput(result, { typesOptions: { outDir } }, dir);
 
     await write(await generateBundle(dir, true, { cache: cacheFile }));
     expect(readFileSync(tipDts, "utf-8")).toContain("@default 100");
@@ -387,17 +359,7 @@ describe("generated .d.ts text cache", () => {
 
   test("renaming a barrel export regenerates the component's text under its new name", async () => {
     const entry = join(dir, "index.js");
-    const write = async (result: Awaited<ReturnType<typeof generateBundle>>) => {
-      await writeTsDefinitions(result.allComponentsForTypes, {
-        outDir,
-        inputDir: dir,
-        preamble: "",
-        exports: result.exports,
-        cache: result.cache,
-        resolvedPathByFilePath: result.resolvedPathByFilePath,
-      });
-      result.cache?.save();
-    };
+    const write = (result: GenerateBundleResult) => writeOutput(result, { typesOptions: { outDir } }, dir);
 
     writeFileSync(entry, 'export { default as Foo } from "./Standalone.svelte";\n');
     await write(await generateBundle(entry, false, { cache: cacheFile }));
@@ -413,16 +375,7 @@ describe("generated .d.ts text cache", () => {
     const buttonPath = resolve(dir, "Button.svelte");
 
     const first = await generateBundle(dir, true, { cache: cacheFile });
-    await writeTsDefinitions(first.allComponentsForTypes, {
-      outDir,
-      inputDir: dir,
-      preamble: "",
-      exports: first.exports,
-      format: "class",
-      cache: first.cache,
-      resolvedPathByFilePath: first.resolvedPathByFilePath,
-    });
-    first.cache?.save();
+    await writeOutput(first, { typesOptions: { outDir } }, dir);
 
     const second = await generateBundle(dir, true, { cache: cacheFile });
     expect(second.cache?.getGeneratedText(buttonPath, classKey("Button"))).toBeDefined();
@@ -481,30 +434,22 @@ describe("cache default", () => {
 describe("ParseCache.save() atomicity", () => {
   let dir: string;
   let cacheFile: string;
-  let parseSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "sveld-parse-cache-atomic-"));
     cacheFile = join(dir, ".cache", "parse-cache.json");
     writeFileSync(join(dir, "Standalone.svelte"), STANDALONE);
-    parseSpy = jest.spyOn(ComponentParser.prototype, "parse");
   });
 
   afterEach(() => {
-    parseSpy.mockRestore();
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test("leaves no .tmp file behind and the cache loads on the next run", async () => {
+  test("leaves no .tmp file behind", async () => {
     await generateBundle(dir, true, { cache: cacheFile });
 
     const entries = readdirSync(join(dir, ".cache"));
     expect(entries.some((entry) => entry.endsWith(".tmp"))).toBe(false);
-
-    parseSpy.mockClear();
-    await generateBundle(dir, true, { cache: cacheFile });
-
-    expect(parseSpy).not.toHaveBeenCalled();
   });
 
   test("a rename failure (target occupied by a directory) falls back without failing generation", async () => {

@@ -37,6 +37,6 @@ describe("bundleDts", () => {
   test("rolls up src/browser.ts's public API", () => {
     const text = readFileSync(join(dir, "browser.d.ts"), "utf8");
 
-    expect(text).toContain("ComponentParser");
+    expect(text).toContain("export class ComponentParser {");
   });
 });

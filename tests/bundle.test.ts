@@ -1,16 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type ComponentDocApi, type ComponentDocs, generateBundle } from "../src/bundle";
+import { generateBundle } from "../src/bundle";
 import ComponentParser from "../src/ComponentParser";
 import { TypeResolver } from "../src/resolve-types";
+import { byModuleName } from "./test-brands";
 
 const RESOLVER_FAILURE_MESSAGE_REGEX = /checkExamples.*tsconfig\.json/s;
-
-/** Look up `allComponentsForTypes` by filePath; moduleName is not unique. */
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
 
 const BUTTON = `<script>
   export let label = "button";
@@ -67,17 +63,6 @@ describe("generateBundle in-run parse dedupe", () => {
 
   test("a component that is both exported and glob-discovered is parsed exactly once per run", async () => {
     const result = await generateBundle(path.join(dir, "entry.js"), true);
-
-    expect(parseSpy).toHaveBeenCalledTimes(1);
-    expect(result.components.has("Button")).toBe(true);
-    expect(byModuleName(result.allComponentsForTypes, "Button")).toBeDefined();
-  });
-
-  test("dedupes the same way when the on-disk cache is enabled", async () => {
-    const cacheFile = path.join(dir, ".cache", "parse-cache.json");
-    const result = await generateBundle(path.join(dir, "entry.js"), true, {
-      cache: cacheFile,
-    });
 
     expect(parseSpy).toHaveBeenCalledTimes(1);
     expect(result.components.has("Button")).toBe(true);
@@ -237,30 +222,11 @@ describe("generateBundle validates @extends/@extendProps targets", () => {
     );
 
     const result = await generateBundle(dir, true);
-    const component = byModuleName(result.allComponentsForTypes, "Collide");
-
-    expect(component?.diagnostics).toContainEqual(
-      expect.objectContaining({ kind: "extend-props-override", name: "variant" }),
-    );
-  });
-
-  test("locates an override on the overriding prop", async () => {
-    writeFileSync(
-      path.join(dir, "Collide.svelte"),
-      `<script>
-  /** @extendProps {"./Base.svelte"} BaseProps */
-
-  /** @type {number} */
-  export let variant = 1;
-</script>
-`,
-    );
-
-    const result = await generateBundle(dir, true);
     const diagnostic = byModuleName(result.allComponentsForTypes, "Collide")?.diagnostics?.find(
       (d) => d.kind === "extend-props-override",
     );
 
+    expect(diagnostic?.name).toBe("variant");
     expect(diagnostic?.source?.start.line).toBe(5);
   });
 

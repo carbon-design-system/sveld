@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join } from "node:path";
 import { generateBundle } from "../src/bundle";
 import writeTsDefinitions from "../src/writer/writer-ts-definitions";
 
@@ -11,16 +11,12 @@ import writeTsDefinitions from "../src/writer/writer-ts-definitions";
  */
 describe("duplicate basenames discovered via glob", () => {
   let dir: string;
-  let outDirAbs: string;
   let outDir: string;
   let warnSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "sveld-dup-basename-"));
-    // writeTsDefinitions joins its index.d.ts path onto process.cwd() regardless
-    // of whether outDir is already absolute, so outDir must be relative to cwd.
-    outDirAbs = mkdtempSync(join(process.cwd(), ".tmp-sveld-dup-basename-out-"));
-    outDir = relative(process.cwd(), outDirAbs);
+    outDir = join(dir, "types");
 
     mkdirSync(join(dir, "Menu"), { recursive: true });
     mkdirSync(join(dir, "icons"), { recursive: true });
@@ -41,7 +37,6 @@ describe("duplicate basenames discovered via glob", () => {
   afterEach(() => {
     warnSpy.mockRestore();
     rmSync(dir, { recursive: true, force: true });
-    rmSync(outDirAbs, { recursive: true, force: true });
   });
 
   test("both components survive in allComponentsForTypes, not just the last one walked", async () => {
@@ -85,8 +80,8 @@ describe("duplicate basenames discovered via glob", () => {
       exports: result.exports,
     });
 
-    const realMenuDts = resolve(outDirAbs, "Menu", "Menu.svelte.d.ts");
-    const iconMenuDts = resolve(outDirAbs, "icons", "Menu.svelte.d.ts");
+    const realMenuDts = join(outDir, "Menu", "Menu.svelte.d.ts");
+    const iconMenuDts = join(outDir, "icons", "Menu.svelte.d.ts");
 
     expect(existsSync(realMenuDts)).toBe(true);
     expect(existsSync(iconMenuDts)).toBe(true);
