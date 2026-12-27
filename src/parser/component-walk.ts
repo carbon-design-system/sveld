@@ -57,7 +57,6 @@ const isMainWalkNode = nodeTypeGuard([
   "UpdateExpression",
   "CallExpression",
   "SpreadAttribute",
-  "FunctionDeclaration",
   "VariableDeclaration",
   "ExportNamedDeclaration",
   "Comment",
@@ -66,6 +65,10 @@ const isMainWalkNode = nodeTypeGuard([
   "OnDirective",
   "BindDirective",
 ]);
+
+// Where a declaration isn't in a scope `enterNestedScopeDeclarationNode`
+// builds: a script's top level, and a template tag.
+const UNSCOPED_DECLARATION_PARENTS = new Set(["Program", "ExportNamedDeclaration", "ConstTag", "DeclarationTag"]);
 
 /**
  * A call to a named function: a dispatch once the dispatcher's name
@@ -407,11 +410,8 @@ export function walkComponent(ctx: ParserContext): ComponentWalkResult {
           }
           break;
         }
-        case "FunctionDeclaration":
-          if (node.id?.name) ctx.funcDecls.set(node.id.name, node);
-          break;
         case "VariableDeclaration":
-          ctx.vars.add(node);
+          if (parent && UNSCOPED_DECLARATION_PARENTS.has(parent.type)) ctx.vars.add(node);
           if (
             parent?.type === "Program" &&
             node.declarations.some((declarator) => isCallExpressionNamed(declarator.init, "$props"))

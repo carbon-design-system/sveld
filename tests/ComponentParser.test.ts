@@ -1185,6 +1185,40 @@ describe("ComponentParser", () => {
     expect(result.diagnostics).toMatchObject([{ kind: "dispatch-escapes", name: "dispatch" }]);
   });
 
+  test("reads a name from the scope it's used in", () => {
+    const result = parse(`<script>
+      import { setContext } from "svelte";
+      function unrelated() {
+        const KEY = "inner";
+        const label = 5;
+        function make() { return 1; }
+        return [KEY, label, make];
+      }
+      function register(value) {
+        const label = 5;
+        function make() { return 1; }
+        setContext("nested", { label, make, value });
+      }
+      const KEY = "outer";
+      const label = "hi";
+      const value = "hi";
+      function make() { return "x"; }
+      export let text = label;
+      export let made = make();
+      setContext(KEY, { label, make });
+    </script>`);
+
+    expect(result.props).toMatchObject([
+      { name: "text", type: "string", value: '"hi"' },
+      { name: "made", type: "string" },
+    ]);
+    const types = result.contexts?.map(({ key, properties }) => [key, ...properties.map(({ type }) => type)]);
+    expect(types).toEqual([
+      ["nested", "number", "() => number", "any"],
+      ["outer", "string", "() => string"],
+    ]);
+  });
+
   describe("rest props spread through a local object", () => {
     const restPropsOf = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics).rest_props;
 
