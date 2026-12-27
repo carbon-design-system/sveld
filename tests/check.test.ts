@@ -600,6 +600,7 @@ describe("diffApiDocuments", () => {
     test("a member that becomes readonly where the consumer reads it is breaking", () => {
       expect(slotChange("{ a: string }", "{ readonly a: string }")).toMatchObject([{ bump: "major" }]);
       expect(slotChange("{ readonly a: string }", "{ a: string }")).toMatchObject([{ bump: "minor" }]);
+      expect(slotChange("{ a?: string }", "{ readonly a?: string }")).toMatchObject([{ bump: "major" }]);
       expect(propChange("{ a: string }", "{ readonly a: string }")).toEqual([]);
     });
 
