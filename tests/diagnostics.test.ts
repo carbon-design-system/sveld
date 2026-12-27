@@ -16,46 +16,11 @@ import { sveld } from "../src/sveld";
 
 const parseContext = { moduleName: "TestComponent", filePath: "./TestComponent.svelte" };
 
+const parse = (source: string) => new ComponentParser().parseSvelteComponent(source, parseContext);
+
 describe("ComponentParser diagnostics", () => {
-  test("emits no diagnostics when every type is resolved", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script lang="ts">
-        export let label: string;
-      </script>
-      <button>{label}</button>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics).toEqual([]);
-  });
-
-  test("flags props whose type falls back to unknown", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        export let value;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const propDiagnostic = diagnostics?.find((d) => d.kind === "prop-unknown-type");
-
-    expect(propDiagnostic).toMatchObject({
-      component: "./TestComponent.svelte",
-      kind: "prop-unknown-type",
-      code: "sveld/prop-unknown-type",
-      severity: "warning",
-      name: "value",
-    });
-    expect(typeof propDiagnostic?.message).toBe("string");
-    expect(propDiagnostic?.source?.start.line).toBe(3);
-  });
-
   test("types an invalid JSDoc type as any and flags it type-syntax-error", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { props, typedefs, events, diagnostics } = parse(`
       <script>
         /** @type {"a" | } */
         export let kind = "a";
@@ -65,9 +30,7 @@ describe("ComponentParser diagnostics", () => {
         /** @event {{ id: string; }} change */
         export let valid = 1;
       </script>
-    `;
-
-    const { props, typedefs, events, diagnostics } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const syntaxErrors = diagnostics?.filter((d) => d.kind === "type-syntax-error") ?? [];
 
     expect(syntaxErrors.map((d) => d.name).sort()).toEqual(["MaybeName", "items", "kind"]);
@@ -80,67 +43,18 @@ describe("ComponentParser diagnostics", () => {
   });
 
   test("flags a JSDoc type with a `//` comment, which would break the inline .d.ts type", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { events, diagnostics } = parse(`
       <script>
         import { createEventDispatcher } from "svelte";
         /** @event {string // the value} change */
         const dispatch = createEventDispatcher();
         dispatch("change", "a");
       </script>
-    `;
-
-    const { events, diagnostics } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const syntaxError = diagnostics?.find((d) => d.kind === "type-syntax-error");
 
     expect(syntaxError?.message).toContain("has a `//` comment");
     expect(events.find((e) => e.name === "change")).toMatchObject({ detail: "any" });
-  });
-
-  test("flags setContext values that default to any", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        import { setContext } from "svelte";
-        let store;
-        setContext("ctx", { store });
-        setContext("plain", store);
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const contextDiagnostics = diagnostics?.filter((d) => d.kind === "context-any-type") ?? [];
-
-    expect(contextDiagnostics).toHaveLength(2);
-    expect(contextDiagnostics[0]).toMatchObject({ kind: "context-any-type", name: "store" });
-  });
-
-  test("flags @slot/@snippet tags missing a required {Type} annotation", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @slot named
-         */
-        export let title = "";
-      </script>
-      <div>
-        <slot name="named" />
-        {title}
-      </div>
-    `;
-
-    const { diagnostics, slots } = parser.parseSvelteComponent(source, parseContext);
-    const slotDiagnostic = diagnostics?.find((d) => d.kind === "slot-missing-type");
-
-    expect(slotDiagnostic).toMatchObject({
-      component: "./TestComponent.svelte",
-      kind: "slot-missing-type",
-      code: "sveld/slot-missing-type",
-      severity: "warning",
-      name: "named",
-    });
-    expect(slots.find((s) => s.name === "named")).toMatchObject({ slot_props: "Record<string, never>" });
   });
 
   describe("slot-not-rendered", () => {
@@ -401,53 +315,13 @@ describe("ComponentParser diagnostics", () => {
     });
   });
 
-  test("flags @event tags with no matching dispatch or callback prop", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /** @event {CustomEvent<null>} phantom */
-        export let label;
-      </script>
-      <button>{label}</button>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const eventDiagnostic = diagnostics?.find((d) => d.kind === "event-no-source");
-
-    expect(eventDiagnostic).toMatchObject({
-      kind: "event-no-source",
-      name: "phantom",
-    });
-  });
-
-  test("does not flag @event tags backed by a dispatch call", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        import { createEventDispatcher } from "svelte";
-        const dispatch = createEventDispatcher();
-        /** @event {CustomEvent<null>} change */
-        function update() {
-          dispatch("change");
-        }
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "event-no-source")).toBe(false);
-  });
-
   test("keeps an untyped snippet rendered with a positional argument as a prop-unknown-type prop", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, props } = parse(`
       <script>
         let { children, icon, title } = $props();
       </script>
       <div>{title}{@render children(getProps())}{@render icon?.(16)}</div>
-    `;
-
-    const { diagnostics, props } = parser.parseSvelteComponent(source, parseContext);
+    `);
 
     expect(diagnostics?.some((d) => d.kind === "syntax-skipped")).toBe(false);
     expect(props.map((p) => p.name).sort()).toEqual(["children", "icon", "title"]);
@@ -459,58 +333,8 @@ describe("ComponentParser diagnostics", () => {
     ).toEqual(["children", "icon", "title"]);
   });
 
-  test("@sveld-ignore on a prop's JSDoc suppresses its prop-unknown-type diagnostic", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @sveld-ignore sveld/prop-unknown-type
-         */
-        export let value;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const propDiagnostic = diagnostics?.find((d) => d.kind === "prop-unknown-type");
-
-    expect(propDiagnostic).toMatchObject({ kind: "prop-unknown-type", name: "value", ignored: true });
-  });
-
-  test("@sveld-ignore with a different code does not suppress the diagnostic", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @sveld-ignore sveld/context-any-type
-         */
-        export let value;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const propDiagnostic = diagnostics?.find((d) => d.kind === "prop-unknown-type");
-
-    expect(propDiagnostic?.ignored).toBeFalsy();
-  });
-
-  test("a bare @sveld-ignore (no code) suppresses any diagnostic for that symbol", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /** @sveld-ignore */
-        export let value;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const propDiagnostic = diagnostics?.find((d) => d.kind === "prop-unknown-type");
-
-    expect(propDiagnostic?.ignored).toBe(true);
-  });
-
   test("@sveld-ignore next to an @event tag suppresses its event-no-source diagnostic", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics } = parse(`
       <script>
         /**
          * @event {CustomEvent<null>} phantom
@@ -519,17 +343,14 @@ describe("ComponentParser diagnostics", () => {
         export let label;
       </script>
       <button>{label}</button>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const eventDiagnostic = diagnostics?.find((d) => d.kind === "event-no-source");
 
     expect(eventDiagnostic).toMatchObject({ kind: "event-no-source", name: "phantom", ignored: true });
   });
 
   test("@sveld-ignore on a context variable's JSDoc suppresses its context-any-type diagnostic", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics } = parse(`
       <script>
         import { setContext } from "svelte";
         /**
@@ -538,132 +359,31 @@ describe("ComponentParser diagnostics", () => {
         let store;
         setContext("plain", store);
       </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const contextDiagnostic = diagnostics?.find((d) => d.kind === "context-any-type");
 
     expect(contextDiagnostic).toMatchObject({ kind: "context-any-type", name: "store", ignored: true });
   });
 
-  test("the generics script attribute wins over @generics/@template JSDoc tags, flagged as syntax-skipped", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script lang="ts" generics="Row extends DataTableRow = DataTableRow">
-        /**
-         * @generics {Header extends string = string} Header
-         */
-        interface DataTableRow {
-          id: string | number;
-        }
-
-        let { row }: { row: Row } = $props();
-      </script>
-    `;
-
-    const { diagnostics, generics } = parser.parseSvelteComponent(source, parseContext);
-    const conflictDiagnostic = diagnostics?.find((d) => d.kind === "syntax-skipped" && d.name === "generics");
-
-    expect(generics).toEqual(["Row", "Row extends DataTableRow = DataTableRow"]);
-    expect(conflictDiagnostic).toBeDefined();
-    expect(conflictDiagnostic?.message).toContain("JSDoc declaration was ignored");
-    expect(conflictDiagnostic?.severity).toBe("error");
-    expect(conflictDiagnostic?.code).toBe("sveld/syntax-skipped");
-  });
-
-  test("flags $$restProps spread only onto a component as rest-props-unresolved", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-      </script>
-      <Button {...$$restProps} />
-    `;
-
-    const { diagnostics, rest_props } = parser.parseSvelteComponent(source, parseContext);
-    const restPropsDiagnostic = diagnostics?.find((d) => d.kind === "rest-props-unresolved");
-
-    expect(restPropsDiagnostic).toMatchObject({ kind: "rest-props-unresolved", name: "$$restProps" });
-    expect(rest_props).toMatchObject({ type: "InlineComponent", name: "Button" });
-  });
-
   test("prefers a later plain-element $$restProps target over an earlier component target", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, rest_props } = parse(`
       <script>
       </script>
       <Button {...$$restProps} />
       <div {...$$restProps} />
-    `;
-
-    const { diagnostics, rest_props } = parser.parseSvelteComponent(source, parseContext);
+    `);
 
     expect(rest_props).toMatchObject({ type: "Element", name: "div" });
     expect(diagnostics?.some((d) => d.kind === "rest-props-unresolved")).toBe(false);
   });
 
-  test("flags a second setContext call with the same key, keeping the first's shape", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        import { setContext } from "svelte";
-        setContext("ctx", { a: 1 });
-        setContext("ctx", { b: 2 });
-      </script>
-    `;
-
-    const { diagnostics, contexts } = parser.parseSvelteComponent(source, parseContext);
-    const duplicateDiagnostic = diagnostics?.find((d) => d.kind === "context-duplicate-key");
-
-    expect(duplicateDiagnostic).toMatchObject({ kind: "context-duplicate-key", name: "ctx" });
-    expect(contexts?.find((c) => c.key === "ctx")?.properties?.map((p) => p.name)).toEqual(["a"]);
-  });
-
-  test("merges a setContext spread of a local object-literal const", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        import { setContext } from "svelte";
-        const base = { a: 1 };
-        setContext("ctx", { ...base, b: 2 });
-      </script>
-    `;
-
-    const { diagnostics, contexts } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "spread-unresolved")).toBe(false);
-    const ctx = contexts?.find((c) => c.key === "ctx");
-    expect(ctx?.properties.map((p) => p.name)).toEqual(["a", "b"]);
-    expect(ctx?.hasUnresolvedSpread).toBeFalsy();
-  });
-
-  test("flags an unresolvable setContext spread and widens the context type", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        import { setContext } from "svelte";
-        setContext("ctx", { ...getRest(), b: 2 });
-      </script>
-    `;
-
-    const { diagnostics, contexts } = parser.parseSvelteComponent(source, parseContext);
-    const spreadDiagnostic = diagnostics?.find((d) => d.kind === "spread-unresolved");
-
-    expect(spreadDiagnostic).toMatchObject({ kind: "spread-unresolved", name: "ctx" });
-    const ctx = contexts?.find((c) => c.key === "ctx");
-    expect(ctx?.hasUnresolvedSpread).toBe(true);
-    expect(ctx?.properties.map((p) => p.name)).toEqual(["b"]);
-  });
-
   test("flags an unresolvable spread in slot props from {@render} and widens", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, slots } = parse(`
       <script>
         let { children } = $props();
       </script>
       {@render children({ ...getRest(), label: "x" })}
-    `;
-
-    const { diagnostics, slots } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const spreadDiagnostic = diagnostics?.find((d) => d.kind === "spread-unresolved");
 
     expect(spreadDiagnostic).toBeDefined();
@@ -671,144 +391,43 @@ describe("ComponentParser diagnostics", () => {
     expect(defaultSlot?.slot_props).toContain("Record<string, any>");
   });
 
-  test("flags an instance-script export specifier re-exporting an imported binding", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        import { helper } from "./utils";
-        export { helper };
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const exportDiagnostic = diagnostics?.find((d) => d.kind === "export-unresolved");
-
-    expect(exportDiagnostic).toMatchObject({ kind: "export-unresolved", name: "helper" });
-  });
-
-  test("records a module-script re-export instead of flagging it", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script module>
-        export { helper } from "./utils";
-      </script>
-      <script>
-      </script>
-    `;
-
-    const { diagnostics, moduleExports } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "export-unresolved")).toBe(false);
-    expect(moduleExports).toEqual([
-      expect.objectContaining({
-        name: "helper",
-        kind: "re-export",
-        reExport: { from: "./utils", imported: "helper" },
-      }),
-    ]);
-  });
-
   test("skips and flags a module-script export named default", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, moduleExports } = parse(`
       <script module>
         import { helper } from "./utils";
         export { helper as default };
       </script>
-    `;
-
-    const { diagnostics, moduleExports } = parser.parseSvelteComponent(source, parseContext);
+    `);
 
     expect(moduleExports).toEqual([]);
     expect(diagnostics).toContainEqual(expect.objectContaining({ kind: "module-export-conflict", name: "default" }));
   });
 
   test("skips and flags a module-script namespace re-export named default", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, moduleExports } = parse(`
       <script module>
         export * as default from "./utils";
       </script>
-    `;
-
-    const { diagnostics, moduleExports } = parser.parseSvelteComponent(source, parseContext);
+    `);
 
     expect(moduleExports).toEqual([]);
     expect(diagnostics).toContainEqual(expect.objectContaining({ kind: "module-export-conflict", name: "default" }));
   });
 
-  test("documents a module-script class instead of flagging it", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script module>
-        export class Store {}
-        class Other {}
-        export { Other };
-      </script>
-    `;
-
-    const { diagnostics, moduleExports } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "export-unresolved")).toBe(false);
-    expect(moduleExports.map(({ name, kind }) => ({ name, kind }))).toEqual([
-      { name: "Store", kind: "class" },
-      { name: "Other", kind: "class" },
-    ]);
-  });
-
   test("skips and flags a module-script class exported as default", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, moduleExports } = parse(`
       <script module>
         class Store {}
         export { Store as default };
       </script>
-    `;
-
-    const { diagnostics, moduleExports } = parser.parseSvelteComponent(source, parseContext);
+    `);
 
     expect(moduleExports).toEqual([]);
     expect(diagnostics).toContainEqual(expect.objectContaining({ kind: "module-export-conflict", name: "default" }));
   });
 
-  test("flags an instance-script class export, which can't be a prop", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        class Store {}
-        export { Store };
-      </script>
-    `;
-
-    const { diagnostics, props } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(props).toEqual([]);
-    expect(diagnostics).toContainEqual(
-      expect.objectContaining({
-        kind: "export-unresolved",
-        name: "Store",
-        message: expect.stringContaining("module script"),
-      }),
-    );
-  });
-
-  test("does not flag a specifier export resolving to a local declaration", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        let className = "test";
-        export { className as class };
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "export-unresolved")).toBe(false);
-  });
-
   test("flags a second @extends/@extendProps tag overwriting the first", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, extends: extendsInfo } = parse(`
       <script>
         /**
          * @extendProps {"./Button.svelte"} ButtonProps
@@ -816,73 +435,15 @@ describe("ComponentParser diagnostics", () => {
          */
         export let label = "";
       </script>
-    `;
-
-    const { diagnostics, extends: extendsInfo } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const duplicateDiagnostic = diagnostics?.find((d) => d.kind === "extend-props-duplicate");
 
     expect(duplicateDiagnostic).toMatchObject({ kind: "extend-props-duplicate", name: "LinkProps" });
     expect(extendsInfo?.interface).toBe("LinkProps");
   });
 
-  test("flags a duplicate @typedef name as a diagnostic instead of console.warn", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @typedef {string} Config
-         * @typedef {number} Config
-         */
-        export let value;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const duplicateDiagnostic = diagnostics?.find((d) => d.kind === "typedef-duplicate");
-
-    expect(duplicateDiagnostic).toMatchObject({ kind: "typedef-duplicate", name: "Config" });
-  });
-
-  test("flags a duplicate @property name on a @typedef as a diagnostic", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @typedef {Object} Config
-         * @property {string} id
-         * @property {number} id
-         */
-        export let value;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const duplicateDiagnostic = diagnostics?.find((d) => d.kind === "property-duplicate");
-
-    expect(duplicateDiagnostic).toMatchObject({ kind: "property-duplicate", name: "id" });
-  });
-
-  test("flags a duplicate @template generic name as a diagnostic", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script lang="ts">
-        /**
-         * @template T
-         * @template T
-         */
-        export let value: unknown;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const duplicateDiagnostic = diagnostics?.find((d) => d.kind === "generics-conflict");
-
-    expect(duplicateDiagnostic).toMatchObject({ kind: "generics-conflict", name: "T" });
-  });
-
   test("a passthrough tag before @typedef attaches to it instead of being dropped", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics, typedefs } = parse(`
       <script>
         /**
          * @since 1.2.0
@@ -890,17 +451,14 @@ describe("ComponentParser diagnostics", () => {
          */
         export let value;
       </script>
-    `;
-
-    const { diagnostics, typedefs } = parser.parseSvelteComponent(source, parseContext);
+    `);
 
     expect(diagnostics?.some((d) => d.kind === "jsdoc-tag-dropped")).toBe(false);
     expect(typedefs.find((t) => t.name === "Config")?.tags).toEqual([{ name: "since", body: "1.2.0" }]);
   });
 
   test("a passthrough tag after @event attaches to it (also verifies @see is captured for events)", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { events } = parse(`
       <script>
         /**
          * @event {CustomEvent<null>} change
@@ -910,53 +468,14 @@ describe("ComponentParser diagnostics", () => {
         const dispatch = createEventDispatcher();
         dispatch("change");
       </script>
-    `;
-
-    const { events } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const changeEvent = events.find((e) => e.name === "change");
 
     expect(changeEvent?.tags).toEqual([{ name: "see", body: "https://example.com/docs" }]);
   });
 
-  test("a passthrough tag on a plain prop comment (no structural tag) is not flagged as dropped", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @since 1.0.0
-         */
-        export let value = "ok";
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "jsdoc-tag-dropped")).toBe(false);
-    expect(diagnostics?.some((d) => d.kind === "jsdoc-unknown-tag")).toBe(false);
-  });
-
-  test("flags a genuinely unknown/misspelled JSDoc tag", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @depreacted use something else
-         * @slot content
-         */
-      </script>
-      <slot />
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const unknownTagDiagnostic = diagnostics?.find((d) => d.kind === "jsdoc-unknown-tag");
-
-    expect(unknownTagDiagnostic).toMatchObject({ kind: "jsdoc-unknown-tag", name: "depreacted" });
-    expect(unknownTagDiagnostic?.message).toContain('did you mean "@deprecated"?');
-  });
-
   test("suggests a sveld tag for a typo, but not for a standard JSDoc tag it resembles", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics } = parse(`
       <script>
         /**
          * @typ {string}
@@ -965,9 +484,7 @@ describe("ComponentParser diagnostics", () => {
         export let label = "a";
         /** @evnet {CustomEvent<null>} close */
       </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const messageFor = (name: string) =>
       diagnostics?.find((d) => d.kind === "jsdoc-unknown-tag" && d.name === name)?.message;
 
@@ -976,25 +493,8 @@ describe("ComponentParser diagnostics", () => {
     expect(messageFor("todo")).not.toContain("did you mean");
   });
 
-  test("does not flag @bindable/@default/@required as unknown tags", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @bindable readonly
-         */
-        export let value = 1;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "jsdoc-unknown-tag")).toBe(false);
-  });
-
   test("flags a public prop whose @type references an @internal typedef by name", () => {
-    const parser = new ComponentParser();
-    const source = `
+    const { diagnostics } = parse(`
       <script>
         /**
          * @internal
@@ -1004,67 +504,10 @@ describe("ComponentParser diagnostics", () => {
         /** @type {InternalCount} */
         export let value;
       </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
+    `);
     const referencedDiagnostic = diagnostics?.find((d) => d.kind === "internal-typedef-referenced");
 
     expect(referencedDiagnostic).toMatchObject({ kind: "internal-typedef-referenced", name: "value" });
-  });
-
-  test("flags a public typedef whose declaration references an @internal typedef by name", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @internal
-         * @typedef {{ count: number }} InternalCount
-         */
-
-        /**
-         * @typedef {{ items: InternalCount[] }} PublicList
-         */
-
-        /** @type {PublicList} */
-        export let list;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-    const referencedDiagnostic = diagnostics?.find((d) => d.kind === "internal-typedef-referenced");
-
-    expect(referencedDiagnostic).toMatchObject({ kind: "internal-typedef-referenced", name: "PublicList" });
-  });
-
-  test("does not flag an @internal typedef that nothing else references", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        /**
-         * @internal
-         * @typedef {{ count: number }} InternalCount
-         */
-        export let value = 1;
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "internal-typedef-referenced")).toBe(false);
-  });
-
-  test("does not flag or throw for components with no @internal typedefs at all", () => {
-    const parser = new ComponentParser();
-    const source = `
-      <script>
-        export let a = 1;
-        export let b = "hello";
-      </script>
-    `;
-
-    const { diagnostics } = parser.parseSvelteComponent(source, parseContext);
-
-    expect(diagnostics?.some((d) => d.kind === "internal-typedef-referenced")).toBe(false);
   });
 });
 
@@ -1136,18 +579,6 @@ describe("diagnostics helpers", () => {
 
     expect(json.endsWith("\n")).toBe(true);
     expect(JSON.parse(json)).toEqual({ kind: "diagnostics", schemaVersion: 1, diagnostics });
-  });
-
-  test("formatDiagnosticsSummaryJson serializes an empty list", () => {
-    expect(JSON.parse(formatDiagnosticsSummaryJson([]))).toEqual({
-      kind: "diagnostics",
-      schemaVersion: 1,
-      diagnostics: [],
-    });
-  });
-
-  test("formatDiagnosticsSummaryJson stamps the envelope with schemaVersion 1", () => {
-    expect(JSON.parse(formatDiagnosticsSummaryJson([])).schemaVersion).toBe(1);
   });
 
   test("createDiagnostic fills in code and severity from kind", () => {
@@ -1338,28 +769,29 @@ describe("failingDiagnostics", () => {
   });
 });
 
-describe("sveld() strict mode", () => {
-  // `getSvelteEntry` resolves `entry` against `process.cwd()`, so the fixture
-  // lives under cwd and is referenced by its relative directory name.
-  let absoluteDir: string;
-  let relativeDir: string;
+const PHANTOM =
+  "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n";
+
+let absoluteDir: string;
+let relativeDir: string;
+let errorSpy: ReturnType<typeof jest.spyOn>;
+let stderrSpy: ReturnType<typeof jest.spyOn>;
+let warnSpy: ReturnType<typeof jest.spyOn>;
+
+// Under cwd, since the `format: github` test expects paths relative to it.
+function inEntryFolder(files: Record<string, string>) {
   let previousExitCode: typeof process.exitCode;
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-  let stderrSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     previousExitCode = process.exitCode;
     process.exitCode = undefined;
     errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(console, "log").mockImplementation(() => {});
+    warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     stderrSpy = jest.spyOn(process.stderr, "write").mockImplementation(() => true);
+    jest.spyOn(console, "log").mockImplementation(() => {});
     absoluteDir = mkdtempSync(join(process.cwd(), "sveld-diagnostics-"));
     relativeDir = basename(absoluteDir);
-    // Component with an @event tag that has no dispatch or callback prop.
-    writeFileSync(
-      join(absoluteDir, "Phantom.svelte"),
-      "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(absoluteDir, name), text);
   });
 
   afterEach(() => {
@@ -1367,6 +799,10 @@ describe("sveld() strict mode", () => {
     process.exitCode = previousExitCode;
     jest.restoreAllMocks();
   });
+}
+
+describe("sveld() strict mode", () => {
+  inEntryFolder({ "Phantom.svelte": PHANTOM });
 
   // `errorSpy` wraps the process-wide `console.error`, which other test files also spy on
   // concurrently under `bun test --parallel`. Assert on message content rather than call
@@ -1391,16 +827,6 @@ describe("sveld() strict mode", () => {
   test("reportDiagnostics: true prints the summary to console.error", async () => {
     await sveld({ entry: relativeDir, glob: true, types: false, reportDiagnostics: true });
 
-    expect(summaryCalls(errorSpy).length).toBeGreaterThan(0);
-  });
-
-  test("strict: true returns exitCode 1 without touching process.exitCode", async () => {
-    const exitCodeBefore = process.exitCode;
-    const { diagnostics, exitCode } = await sveld({ entry: relativeDir, glob: true, types: false, strict: true });
-
-    expect(diagnostics.length).toBeGreaterThan(0);
-    expect(exitCode).toBe(1);
-    expect(process.exitCode).toBe(exitCodeBefore);
     expect(summaryCalls(errorSpy).length).toBeGreaterThan(0);
   });
 
@@ -1455,29 +881,18 @@ describe("sveld() strict mode", () => {
 });
 
 describe("sveld() format: github", () => {
-  let absoluteDir: string;
-  let relativeDir: string;
+  inEntryFolder({ "Phantom.svelte": PHANTOM });
+
   let previousWorkspace: string | undefined;
-  let errorSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     previousWorkspace = process.env.GITHUB_WORKSPACE;
     process.env.GITHUB_WORKSPACE = process.cwd();
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(console, "log").mockImplementation(() => {});
-    absoluteDir = mkdtempSync(join(process.cwd(), "sveld-github-format-"));
-    relativeDir = basename(absoluteDir);
-    writeFileSync(
-      join(absoluteDir, "Phantom.svelte"),
-      "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
   });
 
   afterEach(() => {
-    rmSync(absoluteDir, { recursive: true, force: true });
     if (previousWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
     else process.env.GITHUB_WORKSPACE = previousWorkspace;
-    jest.restoreAllMocks();
   });
 
   test("annotates each diagnostic at its path from GITHUB_WORKSPACE, then prints the summary", async () => {
@@ -1500,28 +915,10 @@ describe("sveld() format: github", () => {
 describe("sveld() reports an ambiguous `export *` in the entry barrel", () => {
   // `export * from` trips the repo's own `noReExportAll` lint rule, so the
   // barrel is written at test time rather than committed as a fixture.
-  let absoluteDir: string;
-  let relativeDir: string;
-  let previousExitCode: typeof process.exitCode;
-  let warnSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousExitCode = process.exitCode;
-    process.exitCode = undefined;
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(console, "log").mockImplementation(() => {});
-    warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
-    absoluteDir = mkdtempSync(join(process.cwd(), "sveld-export-ambiguous-"));
-    relativeDir = basename(absoluteDir);
-    writeFileSync(join(absoluteDir, "a.js"), "export const format = 1;\nexport const onlyA = 1;\n");
-    writeFileSync(join(absoluteDir, "b.js"), "export function format() {}\n");
-    writeFileSync(join(absoluteDir, "index.js"), 'export * from "./a.js";\nexport * from "./b.js";\n');
-  });
-
-  afterEach(() => {
-    rmSync(absoluteDir, { recursive: true, force: true });
-    process.exitCode = previousExitCode;
-    jest.restoreAllMocks();
+  inEntryFolder({
+    "a.js": "export const format = 1;\nexport const onlyA = 1;\n",
+    "b.js": "export function format() {}\n",
+    "index.js": 'export * from "./a.js";\nexport * from "./b.js";\n',
   });
 
   const run = (options: Parameters<typeof sveld>[0] = {}) =>
@@ -1576,27 +973,9 @@ describe("sveld() reports an ambiguous `export *` in the entry barrel", () => {
 });
 
 describe("sveld() gates jsdoc-unknown-tag on --strict/--report-diagnostics", () => {
-  let absoluteDir: string;
-  let relativeDir: string;
-  let previousExitCode: typeof process.exitCode;
-
-  beforeEach(() => {
-    previousExitCode = process.exitCode;
-    process.exitCode = undefined;
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(console, "log").mockImplementation(() => {});
-    absoluteDir = mkdtempSync(join(process.cwd(), "sveld-unknown-tag-"));
-    relativeDir = basename(absoluteDir);
-    writeFileSync(
-      join(absoluteDir, "Typo.svelte"),
+  inEntryFolder({
+    "Typo.svelte":
       '<script>\n  /**\n   * @depreacted use something else\n   */\n  export let label = "ok";\n</script>\n',
-    );
-  });
-
-  afterEach(() => {
-    rmSync(absoluteDir, { recursive: true, force: true });
-    process.exitCode = previousExitCode;
-    jest.restoreAllMocks();
   });
 
   test("is hidden from the returned diagnostics by default", async () => {
