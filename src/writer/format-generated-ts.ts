@@ -1,4 +1,4 @@
-import { scanTypeText } from "../type-text";
+import { normalizeTypeText, scanTypeText } from "../type-text";
 
 const INDENT_UNIT = "  ";
 // A conservative width for collapsing `{...}` onto one line, since it
@@ -9,8 +9,8 @@ const INLINE_WIDTH_BUDGET = 120;
 const INTERFACE_HEADER_REGEX = /\binterface\s+[A-Za-z_$][\w$]*(\s*<[^{};]*>)?\s*$/;
 const INTERFACE_HEADER_TAIL_LENGTH = 200;
 const WHITESPACE_CHAR_REGEX = /\s/;
-// flattenToOneLine changes text only with two whitespace characters in a
-// row, or one that isn't a space.
+// perf: skips normalizeTypeText when a body has no two whitespace
+// characters in a row, and none but spaces.
 const NEEDS_FLATTEN_REGEX = /\s{2}|[^\S ]/;
 
 // Scanners jump between hits via `lastIndex` instead of testing every char
@@ -134,53 +134,6 @@ function hasMultipleFlatStatements(content: string): boolean {
   }
 
   return false;
-}
-
-// Never inside quotes, so string literals keep their whitespace.
-function flattenToOneLine(content: string): string {
-  if (!NEEDS_FLATTEN_REGEX.test(content)) return content.trimEnd();
-
-  let out = "";
-  let quote: "double" | "single" | "template" | null = null;
-  let lastWasSpace = false;
-
-  for (let i = 0; i < content.length; i++) {
-    const c = content[i];
-    const prev = content[i - 1];
-
-    if (quote) {
-      out += c;
-      if (
-        (quote === "double" && c === '"' && prev !== "\\") ||
-        (quote === "single" && c === "'" && prev !== "\\") ||
-        (quote === "template" && c === "`" && prev !== "\\")
-      ) {
-        quote = null;
-      }
-      lastWasSpace = false;
-      continue;
-    }
-
-    if (c === '"' || c === "'" || c === "`") {
-      quote = c === '"' ? "double" : c === "'" ? "single" : "template";
-      out += c;
-      lastWasSpace = false;
-      continue;
-    }
-
-    if (WHITESPACE_CHAR_REGEX.test(c)) {
-      if (!lastWasSpace && out.length > 0) {
-        out += " ";
-        lastWasSpace = true;
-      }
-      continue;
-    }
-
-    out += c;
-    lastWasSpace = false;
-  }
-
-  return out.trimEnd();
 }
 
 // Returns -1 when unclosed. A quote after a backslash never closes, even
@@ -357,7 +310,7 @@ function expandRange(raw: string, from: number, to: number, matches: Map<number,
         const normalized = inner.trim();
         if (!normalized.includes("\n")) {
           const body = normalized.endsWith(";") ? normalized.slice(0, -1) : normalized;
-          const candidate = `{ ${flattenToOneLine(body)} }`;
+          const candidate = `{ ${NEEDS_FLATTEN_REGEX.test(body) ? normalizeTypeText(body) : body} }`;
           if (candidate.length <= INLINE_WIDTH_BUDGET) {
             out.push(candidate);
             i = closeIndex + 1;
