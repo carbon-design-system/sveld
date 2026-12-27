@@ -65,7 +65,6 @@ const GUTTER = "*";
 const BLOCK_CLOSE = "*/";
 const FENCE = "```";
 
-const LEADING_WS_REGEX = /^\s+/;
 const WHITESPACE_CHAR_REGEX = /\s/;
 // `/` can't follow the name, so an `@scope/pkg` mention isn't a tag.
 const TAG_SECTION_START_REGEX = /^@[^\s/]+(?=\s|$)/;
@@ -138,8 +137,7 @@ function findCommentBlocks(source: string): Array<{ start: number; end: number; 
 
     const lines: CommentLine[] = [];
     let currentLineStart = lineStart;
-    let closed = false;
-    let closeEnd = 0;
+    let closeEnd = -1;
 
     while (currentLineStart <= source.length) {
       const newlineIndex = source.indexOf("\n", currentLineStart);
@@ -151,7 +149,6 @@ function findCommentBlocks(source: string): Array<{ start: number; end: number; 
 
       const trimmedText = text.trimEnd();
       if (trimmedText.endsWith(BLOCK_CLOSE)) {
-        closed = true;
         closeEnd = currentLineStart + trimmedText.length;
         searchFrom = lineEnd;
         break;
@@ -161,7 +158,7 @@ function findCommentBlocks(source: string): Array<{ start: number; end: number; 
     }
 
     // Unterminated block: nothing after it can open another one.
-    if (!closed) break;
+    if (closeEnd === -1) break;
     blocks.push({ start: openIndex, end: closeEnd, lines });
   }
 
@@ -241,7 +238,7 @@ function extractType(lines: CommentLine[]): { type: string; endIndex: number } |
     const fragment = lines[lineIndex].content.slice(0, count);
     // Drop the whitespace after the type here so `@type {Foo}` doesn't leave a
     // stray space as its description.
-    lines[lineIndex].content = lines[lineIndex].content.slice(count).replace(LEADING_WS_REGEX, "");
+    lines[lineIndex].content = lines[lineIndex].content.slice(count).trimStart();
     if (lineIndex > 0) lines[lineIndex].continuesType = true;
     return idx === 0 ? fragment : lines[lineIndex].indent + fragment;
   });
@@ -252,8 +249,7 @@ function extractType(lines: CommentLine[]): { type: string; endIndex: number } |
 // Mutates `line.content` only on success: with no name, or brackets
 // that don't balance, it returns null and leaves it alone.
 function extractName(line: CommentLine): { name: string; optional: boolean; default?: string } | null {
-  const leadingWs = line.content.match(LEADING_WS_REGEX)?.[0] ?? "";
-  const source = line.content.slice(leadingWs.length);
+  const source = line.content.trimStart();
 
   let depth = 0;
   let consumed = 0;
@@ -295,7 +291,7 @@ function extractName(line: CommentLine): { name: string; optional: boolean; defa
     name = name.slice(1, -1);
   }
 
-  line.content = source.slice(consumed).replace(LEADING_WS_REGEX, "");
+  line.content = source.slice(consumed).trimStart();
   return { name, optional, default: defaultValue };
 }
 

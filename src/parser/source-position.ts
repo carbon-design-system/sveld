@@ -41,27 +41,16 @@ export function sourceRangeFromNode(ctx: ParserContext, node: unknown) {
 
 export function sourceRangeFromCommentTag(
   ctx: ParserContext,
-  tagLines: Array<{ start: number; raw: string; tag?: string }> | undefined,
+  tagLines: Array<{ start: number; raw: string; tag?: string }>,
 ): SourceRange | undefined {
-  if (!tagLines || tagLines.length === 0) return undefined;
-
   // A trailing line that's just the block's closing `*/` isn't part of
   // the tag.
-  const relevantLines = [...tagLines];
-  while (relevantLines.length > 1) {
-    const lastLine = relevantLines[relevantLines.length - 1];
-    if (lastLine.tag !== undefined || !lastLine.raw.trim().endsWith("*/")) break;
-    relevantLines.pop();
-  }
+  let last = tagLines.length - 1;
+  while (last > 0 && tagLines[last].tag === undefined && tagLines[last].raw.trim().endsWith("*/")) last--;
 
-  const firstLine = relevantLines[0];
-  const tagColumn = firstLine.raw.indexOf(`@${firstLine.tag ?? ""}`);
-  const start = firstLine.start + Math.max(tagColumn, 0);
-
-  const lastLine = relevantLines[relevantLines.length - 1];
-  const end = lastLine.start + lastLine.raw.length;
-
-  return sourceRangeFromOffsets(ctx, start, end);
+  const [firstLine] = tagLines;
+  const start = firstLine.start + firstLine.raw.indexOf(`@${firstLine.tag}`);
+  return sourceRangeFromOffsets(ctx, start, tagLines[last].start + tagLines[last].raw.length);
 }
 
 export function sourceAtPos(ctx: ParserContext, start: number, end: number) {

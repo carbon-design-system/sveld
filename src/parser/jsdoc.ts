@@ -89,8 +89,8 @@ export function tagHeadIndex(tagLines: ReadonlyArray<{ continuesType?: true }>):
 export const IDE_PASSTHROUGH_TAGS = new Set(["since", "example", "see"]);
 
 // Known, so never flagged, but outside `parseCustomTypes`'s switch:
-// `@bindable` is read in `getCommentTags`, and `@default`/`@required`
-// are conventional but unused.
+// `@bindable` is read in `getCommentTags`, `@default` in
+// `processJSDocComment`, and `@required` is conventional but unused.
 export const OTHER_KNOWN_JSDOC_TAGS = new Set(["bindable", "default", "required"]);
 
 function toPassthroughTags(tags: JSDocTag[]): JsDocPassthroughTag[] | undefined {
@@ -137,29 +137,6 @@ export function extractJsDocDeprecatedAndTags(commentValue: string): {
   return { deprecated, tags: toPassthroughTags(passthrough), internal };
 }
 
-// Handled structurally or elsewhere, so these never land in `additional`.
-const EXCLUDED_TAGS = new Set([
-  "type",
-  "param",
-  "returns",
-  "return",
-  "extends",
-  "extendProps",
-  "restProps",
-  "slot",
-  "snippet",
-  "event",
-  "typedef",
-  "callback",
-  "bindable",
-  "deprecated",
-  "ignore",
-  "internal",
-  "csspart",
-  "cssprop",
-  "cssproperty",
-]);
-
 // Memoized, since the leading-comment pass and the variable JSDoc table
 // parse the same blocks; callers must never mutate the results.
 export function parseCommentText(ctx: ParserContext, text: string): JSDocComment[] {
@@ -205,7 +182,7 @@ export function getCommentTags(parsed: JSDocComment[]) {
       if (value === "readonly" || value === "writable") {
         binding ??= value;
       }
-    } else if (!EXCLUDED_TAGS.has(tag.tag)) {
+    } else {
       additionalTags.push(tag);
     }
   }
