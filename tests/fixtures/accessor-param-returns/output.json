@@ -138,8 +138,8 @@
     {
       "name": "log",
       "kind": "function",
-      "description": "Function with only @param, no @returns (should default to any)",
-      "type": "(message: string) => any",
+      "description": "Function with only @param, no @returns (typed from what the body returns)",
+      "type": "(message: string) => void",
       "typeSource": "jsdoc",
       "params": [
         {

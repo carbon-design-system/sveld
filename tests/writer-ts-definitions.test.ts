@@ -244,6 +244,22 @@ describe("writerTsDefinition", () => {
   });
 });
 
+describe("a documented function's signature", () => {
+  test.each([
+    ["@type", "@type {(id: string) => number}\n * @param id - The id", "(id: string)", "number"],
+    ["@param and what the body returns", "@param {string} id", "(id: string)", "string"],
+    ["@param and @returns", "@param {string} id\n * @returns {boolean}", "(id: string)", "boolean"],
+  ])("comes from its %s", (_, tags, params, returnType) => {
+    const define = (script: string) => {
+      const source = `${script}\n/**\n * ${tags}\n */\nexport const find = (id) => "x";\n</script>`;
+      const parsed = new ComponentParser().parseSvelteComponent(source, { moduleName: "Test", filePath: "T.svelte" });
+      return writeTsDefinition(mockComponentDocApi("Test", "T.svelte", parsed));
+    };
+    expect(define("<script module>")).toContain(`export declare function find${params}: ${returnType};`);
+    expect(define("<script>")).toContain(`find: ${params} => ${returnType};`);
+  });
+});
+
 describe(`writeTsDefinition with format: "component"`, () => {
   test("generic Exports type is parameterized only when it references the generic", () => {
     const component_api = mockComponentDocApi("GenericTree", "./src/GenericTree.svelte", {

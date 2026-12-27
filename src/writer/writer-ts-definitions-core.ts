@@ -781,16 +781,16 @@ function genModuleExports(def: Pick<ComponentDocApi, "moduleExports">) {
         // `export let` (and `var`, recorded as `let`): a live binding, even when
         // it holds a function.
         type_def = `export declare let ${prop.name}: ${prop.type || ANY_TYPE};`;
-      } else if (prop.params && prop.params.length > 0 && !(arrowIndex !== -1 && prop.typeSource === "typescript")) {
-        type_def = `export declare function ${prop.name}${typeParameters}(${formatParamList(prop.params)}): ${prop.returnType || ANY_TYPE};`;
-      } else if (prop.returnType) {
-        type_def = `export declare function ${prop.name}${typeParameters}(): ${prop.returnType};`;
       } else if (prop.type && arrowIndex !== -1) {
         // Rewritten as a function declaration, since a function type expression
         // (e.g. from `@type`) can't be one as written.
         const signature = prop.type.slice(0, arrowIndex).trimEnd();
         const returnType = prop.type.slice(arrowIndex + 2).trim();
-        type_def = `export declare function ${prop.name}${signature}: ${returnType};`;
+        type_def = `export declare function ${prop.name}${signature.startsWith("<") ? "" : typeParameters}${signature}: ${returnType};`;
+      } else if (prop.params && prop.params.length > 0) {
+        type_def = `export declare function ${prop.name}${typeParameters}(${formatParamList(prop.params)}): ${prop.returnType || ANY_TYPE};`;
+      } else if (prop.returnType) {
+        type_def = `export declare function ${prop.name}${typeParameters}(): ${prop.returnType};`;
       } else {
         type_def = `export declare let ${prop.name}: ${prop.type || ANY_TYPE};`;
       }
