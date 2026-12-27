@@ -18,16 +18,9 @@ const ALIAS_CANDIDATE_EXTENSIONS = [".svelte", ...MODULE_EXTENSIONS];
 
 /** A re-export source or path alias that doesn't resolve to a file on disk. */
 export class UnresolvedModuleError extends Error {
-  readonly specifier: string;
-  readonly fromFile: string;
-  readonly searched: string;
-
   constructor(specifier: string, fromFile: string, searched: string) {
     super(`cannot resolve "${specifier}" from ${fromFile || "."} (${searched})`);
     this.name = "UnresolvedModuleError";
-    this.specifier = specifier;
-    this.fromFile = fromFile;
-    this.searched = searched;
   }
 }
 
