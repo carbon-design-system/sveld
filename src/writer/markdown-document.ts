@@ -1,17 +1,10 @@
-import { BACKTICK_REGEX } from "./markdown-format-utils";
-
 // compat: GitHub drops these characters from a heading slug.
-const NON_SLUG_CHAR_REGEX = /[^\w\- ]+/g;
-const SLUG_SPACE_REGEX = /\s+/g;
+const NON_SLUG_CHAR_REGEX = /[^\p{L}\p{M}\p{Nd}\p{Pc}\- ]+/gu;
 const TOC_PLACEHOLDER = "<!-- __TOC__ -->";
 
 // compat: must match GitHub's slugger, `-1`, `-2` duplicate suffixes too.
 function slugifyHeading(raw: string, seen: Map<string, number>): string {
-  const slug = raw
-    .toLowerCase()
-    .replace(BACKTICK_REGEX, "")
-    .replace(NON_SLUG_CHAR_REGEX, "")
-    .replace(SLUG_SPACE_REGEX, "-");
+  const slug = raw.trim().toLowerCase().replace(NON_SLUG_CHAR_REGEX, "").replaceAll(" ", "-");
 
   const count = seen.get(slug) ?? 0;
   seen.set(slug, count + 1);
