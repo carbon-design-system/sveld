@@ -9,6 +9,7 @@ import type {
 } from "svelte-ast";
 import {
   getPropertyName,
+  getRuneName,
   isIdentifier,
   isLiteral,
   isObjectExpression,
@@ -296,24 +297,9 @@ function parseContextValue(ctx: ParserContext, node: Node, key: string): Compone
 // `""` for a Symbol with no static description, so only a non-Symbol
 // call gives `null`.
 function resolveSymbolKeyDescription(node: CallExpression): string | null {
-  const callee = node.callee;
-  const isSymbolCall = callee.type === "Identifier" && callee.name === "Symbol";
-  const isSymbolFor =
-    callee.type === "MemberExpression" &&
-    !callee.computed &&
-    callee.object.type === "Identifier" &&
-    callee.object.name === "Symbol" &&
-    callee.property.type === "Identifier" &&
-    callee.property.name === "for";
-
-  if (!isSymbolCall && !isSymbolFor) return null;
-
-  const firstArg = node.arguments[0];
-  if (firstArg?.type === "Literal" && typeof firstArg.value === "string") return firstArg.value;
-  if (firstArg?.type === "TemplateLiteral" && firstArg.quasis.length === 1) {
-    return firstArg.quasis[0].value.cooked ?? "";
-  }
-  return "";
+  const name = getRuneName(node.callee);
+  if (name !== "Symbol" && name !== "Symbol.for") return null;
+  return resolveStaticStringLiteral(node.arguments[0]) ?? "";
 }
 
 type PendingContextKey = { kind: "pending"; importSource: string; importedName: string; members?: string[] };
