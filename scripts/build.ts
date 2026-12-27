@@ -121,15 +121,23 @@ if (isWatchMode) {
 
   let debounceTimer: Timer | undefined;
   let isBuilding = false;
+  let isStale = false;
+
+  const rebuild = async () => {
+    isStale = isBuilding;
+    if (isBuilding) return;
+    isBuilding = true;
+    await buildProject();
+    isBuilding = false;
+    if (isStale) await rebuild();
+  };
 
   const watcher = watch("./src", { recursive: true }, (_eventType, filename) => {
-    if (filename && !isBuilding) {
+    if (filename) {
       clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(async () => {
+      debounceTimer = setTimeout(() => {
         console.log(`\nFile changed: ${filename}`);
-        isBuilding = true;
-        await buildProject();
-        isBuilding = false;
+        void rebuild();
       }, 100);
     }
   });
