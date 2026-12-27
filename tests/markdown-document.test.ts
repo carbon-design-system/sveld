@@ -253,6 +253,13 @@ describe("MarkdownDocument", () => {
     expect(output).toContain("- [Button (legacy) v2](#button-legacy-v2-2)");
   });
 
+  test("TOC anchors count the headings the TOC doesn't list", () => {
+    const components: ComponentDocs = new Map(
+      ["Alpha", "Slots"].map((name) => [name, mockComponentDocApi(name, `${name}.svelte`)]),
+    );
+    expect(writeMarkdownCore(components)).toContain("- [`Slots`](#slots-1)");
+  });
+
   test("prop table keeps reactive props first, constants last, declaration order otherwise", () => {
     const output = render("Example", {
       props: [

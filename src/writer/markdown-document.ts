@@ -20,6 +20,8 @@ export interface TocLine {
    */
   indent: number;
   raw: string;
+  /** The heading's anchor on GitHub, without the `#`. */
+  anchor: string;
 }
 
 /**
@@ -53,6 +55,7 @@ export class MarkdownDocument {
   public hasToC = false;
   public toc: TocLine[] = [];
   public onAppend?: MarkdownAppendCallback;
+  private readonly seenAnchors = new Map<string, number>();
 
   constructor(options: MarkdownDocumentOptions = {}) {
     this.onAppend = options.onAppend;
@@ -76,8 +79,10 @@ export class MarkdownDocument {
       case "h5":
       case "h6": {
         this.sourceParts.push(`${"#".repeat(Number(type.slice(-1)))} ${raw}`);
+        // Every heading takes an anchor, listed or not.
+        const anchor = slugifyHeading(raw ?? "", this.seenAnchors);
         if (this.hasToC && type === "h2") {
-          this.toc.push({ indent: 0, raw: raw ?? "" });
+          this.toc.push({ indent: 0, raw: raw ?? "", anchor });
         }
         break;
       }
@@ -114,10 +119,7 @@ export class MarkdownDocument {
     const at = source.indexOf(TOC_PLACEHOLDER);
     if (at === -1) return source;
 
-    const seenAnchors = new Map<string, number>();
-    const toc = this.toc
-      .map(({ indent, raw }) => `${" ".repeat(indent)}- [${raw}](#${slugifyHeading(raw, seenAnchors)})`)
-      .join("\n");
+    const toc = this.toc.map(({ indent, raw, anchor }) => `${" ".repeat(indent)}- [${raw}](#${anchor})`).join("\n");
     // Not `String#replace`: a heading containing `$&` must be
     // inserted verbatim.
     return source.slice(0, at) + toc + source.slice(at + TOC_PLACEHOLDER.length);
