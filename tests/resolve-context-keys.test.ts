@@ -274,7 +274,7 @@ describe("cross-file setContext key resolution", () => {
       "theme",
       "registry",
       "UNNAMED",
-      "NUMBERED",
+      "1",
       "tabs",
       "form",
     ]);
