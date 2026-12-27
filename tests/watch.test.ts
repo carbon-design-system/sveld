@@ -53,7 +53,7 @@ describe("watch mode (createSveldBundle)", () => {
 
   test("initial bundle parses every component", async () => {
     const bundle = await createSveldBundle(dir, true);
-    const initial = await bundle.result;
+    const initial = bundle.result;
     const names = Array.from(initial.allComponentsForTypes.values(), (c) => c.moduleName).sort();
     expect(names).toEqual(["Button", "SecondaryButton", "Standalone"]);
   });
@@ -167,7 +167,7 @@ describe("watch mode (createSveldBundle)", () => {
     const outFile = join(dir, "COMPONENT_API.json");
     const opts = { types: true, json: true, typesOptions: { outDir }, jsonOptions: { outFile }, quiet: true };
     const input = join(dir, "index.js");
-    await writeOutput(await bundle.result, opts, input);
+    await writeOutput(bundle.result, opts, input);
 
     const buttonPath = resolve(dir, "Button.svelte");
     writeFileSync(buttonPath, BUTTON.replace("export let primary = false;", "export let danger = false;"));
@@ -208,7 +208,7 @@ describe("watch mode (createSveldBundle)", () => {
     writeFileSync(entryPath, 'export { default as Button } from "./Button.svelte";\n');
 
     const bundle = await createSveldBundle(entryPath, false);
-    expect(Array.from((await bundle.result).components.keys())).toEqual(["Button"]);
+    expect(Array.from(bundle.result.components.keys())).toEqual(["Button"]);
 
     writeFileSync(
       entryPath,
@@ -231,7 +231,7 @@ describe("watch mode (createSveldBundle)", () => {
     );
 
     const bundle = await createSveldBundle(entryPath, false);
-    expect(Array.from((await bundle.result).components.keys()).sort()).toEqual(["Button", "Standalone"]);
+    expect(Array.from(bundle.result.components.keys()).sort()).toEqual(["Button", "Standalone"]);
 
     writeFileSync(entryPath, 'export { default as Button } from "./Button.svelte";\n');
 
@@ -249,7 +249,7 @@ describe("watch mode (createSveldBundle)", () => {
     writeFileSync(entryPath, 'export * from "./a.js";\nexport * from "./b.js";\n');
 
     const bundle = await createSveldBundle(entryPath, false, { documentExports: true });
-    const initial = await bundle.result;
+    const initial = bundle.result;
     expect(initial.entryExports).toEqual([]);
     expect(initial.diagnostics).toContainEqual(
       expect.objectContaining({ component: "./index.js", kind: "export-ambiguous", name: "format" }),
@@ -274,7 +274,7 @@ describe("watch mode (createSveldBundle)", () => {
     const errorSpy = jest.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const bundle = await createSveldBundle(entryPath, false);
-      expect((await bundle.result).errors.map((error) => error.moduleName)).toEqual(["Broken"]);
+      expect(bundle.result.errors.map((error) => error.moduleName)).toEqual(["Broken"]);
 
       writeFileSync(entryPath, 'export { default as Button } from "./Button.svelte";\n');
       const { result } = await bundle.update([resolve(entryPath)]);
@@ -290,7 +290,7 @@ describe("watch mode (createSveldBundle)", () => {
     writeFileSync(entryPath, 'export { default as Button } from "./Button.svelte";\n');
 
     const bundle = await createSveldBundle(entryPath, glob);
-    expect((await bundle.result).components.get("Button")?.props.map((prop) => prop.name)).toEqual(["primary"]);
+    expect(bundle.result.components.get("Button")?.props.map((prop) => prop.name)).toEqual(["primary"]);
 
     writeFileSync(entryPath, 'export { default as Button } from "./Standalone.svelte";\n');
     const { result, reparsed } = await bundle.update([resolve(entryPath)]);
@@ -317,7 +317,7 @@ describe("watch mode (createSveldBundle)", () => {
 
     const bundle = await createSveldBundle(entryPath, false);
     const kinds = (diagnostics: Array<{ kind: string }>) => diagnostics.map((diagnostic) => diagnostic.kind).sort();
-    expect(kinds((await bundle.result).diagnostics)).toEqual(["extend-props-target-missing", "module-export-conflict"]);
+    expect(kinds(bundle.result.diagnostics)).toEqual(["extend-props-target-missing", "module-export-conflict"]);
 
     // Re-parsing reports them once, not once more per update.
     const { result } = await bundle.update([resolve(dir, "Card.svelte")]);
@@ -377,7 +377,7 @@ describe("watch mode (createSveldBundle)", () => {
 
   test("an update returns a new result and leaves the previous one as it was", async () => {
     const bundle = await createSveldBundle(dir, true);
-    const before = await bundle.result;
+    const before = bundle.result;
     const buttonBefore = byModuleName(before.allComponentsForTypes, "Button");
 
     const buttonPath = resolve(dir, "Button.svelte");
@@ -388,7 +388,6 @@ describe("watch mode (createSveldBundle)", () => {
     expect(result.allComponentsForTypes).not.toBe(before.allComponentsForTypes);
     expect(byModuleName(before.allComponentsForTypes, "Button")).toBe(buttonBefore);
     expect(buttonBefore?.props.map((prop) => prop.name)).toEqual(["primary"]);
-    expect(await bundle.result).toBe(result);
   });
 
   test("checks @example blocks with checkExamples, re-checking only re-parsed components", async () => {
@@ -405,9 +404,9 @@ describe("watch mode (createSveldBundle)", () => {
     writeFileSync(examplePath, example("<Example value={1}></div>"));
 
     const bundle = await createSveldBundle(dir, true, { checkExamples: "syntax" });
-    const syntaxErrors = (result: Awaited<typeof bundle.result>) =>
+    const syntaxErrors = (result: typeof bundle.result) =>
       result.diagnostics.filter((diagnostic) => diagnostic.kind === "example-syntax-error").map((d) => d.name);
-    expect(syntaxErrors(await bundle.result)).toEqual(["value"]);
+    expect(syntaxErrors(bundle.result)).toEqual(["value"]);
 
     // An unrelated edit keeps the diagnostic without re-checking it.
     const standalonePath = resolve(dir, "Standalone.svelte");
@@ -449,9 +448,9 @@ describe("watch mode (createSveldBundle)", () => {
     const ignore = [{ code: "sveld/prop-unknown-type" as const, component: "**/Untyped.svelte" }];
 
     const bundle = await createSveldBundle(dir, true, { diagnostics: { ignore } });
-    const unknownType = (result: Awaited<typeof bundle.result>) =>
+    const unknownType = (result: typeof bundle.result) =>
       result.diagnostics.find((diagnostic) => diagnostic.kind === "prop-unknown-type");
-    expect(unknownType(await bundle.result)).toMatchObject({ name: "value", ignored: true });
+    expect(unknownType(bundle.result)).toMatchObject({ name: "value", ignored: true });
 
     const untypedPath = resolve(dir, "Untyped.svelte");
     writeFileSync(untypedPath, "<script>\n  export let other;\n</script>\n");
@@ -477,7 +476,7 @@ describe("watch mode (createSveldBundle)", () => {
       parseSpy.mockClear();
       const restarted = await createSveldBundle(dir, true, { cache });
       expect(parseSpy).not.toHaveBeenCalled();
-      const standalone = byModuleName((await restarted.result).allComponentsForTypes, "Standalone");
+      const standalone = byModuleName(restarted.result.allComponentsForTypes, "Standalone");
       expect(standalone?.props.map((prop) => prop.name)).toEqual(["text"]);
     } finally {
       parseSpy.mockRestore();
@@ -514,7 +513,7 @@ describe("watch mode (createSveldBundle)", () => {
 
     test("resolves imported defaults, context keys, and helper events like a one-shot build", async () => {
       const bundle = await createSveldBundle(join(dir, "index.js"), false);
-      const initial = await bundle.result;
+      const initial = bundle.result;
 
       const expected = { delay: ["100", "number"], contexts: ["one"], events: ["alpha"] };
       expect(summarize(initial.components)).toEqual(expected);
@@ -523,7 +522,6 @@ describe("watch mode (createSveldBundle)", () => {
 
     test("editing a module a component read from re-parses that component", async () => {
       const bundle = await createSveldBundle(join(dir, "index.js"), false);
-      await bundle.result;
 
       writeFileSync(join(dir, "constants.js"), 'export const DELAY = "slow";\nexport const KEY = "two";\n');
       writeFileSync(join(dir, "helper.js"), 'export function wire(dispatch) { dispatch("beta"); }\n');
@@ -537,7 +535,6 @@ describe("watch mode (createSveldBundle)", () => {
 
     test("stops re-parsing a component once it no longer reads the module", async () => {
       const bundle = await createSveldBundle(join(dir, "index.js"), false);
-      await bundle.result;
 
       writeFileSync(join(dir, "Tip.svelte"), STANDALONE);
       await bundle.update([join(dir, "Tip.svelte")]);

@@ -174,7 +174,7 @@ export default function pluginSveld(opts?: PluginSveldOptions): SveldPlugin {
         // generateBundle/writeBundle. A failure must not crash the dev server.
         try {
           bundle = await createSveldBundle(input, mergedOpts.glob === true, toGenerateBundleOptions(mergedOpts));
-          await writeOutput(await bundle.result, mergedOpts, input);
+          await writeOutput(bundle.result, mergedOpts, input);
         } catch (error) {
           console.error("sveld: failed to generate initial types in watch mode:", error);
         }
