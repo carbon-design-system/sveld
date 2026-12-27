@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { cli, parseCliOptions } from "../src/cli";
+import type { SveldRuntimeOptions } from "../src/load-config";
 import { setQuiet } from "../src/logger";
 
 const EXIT_PAST_2_REGEX = /\b(?:code|exit) [3-9]\b/i;
@@ -9,72 +10,48 @@ const EXIT_PAST_2_REGEX = /\b(?:code|exit) [3-9]\b/i;
 const DIAGNOSTICS_SUMMARY_REGEX = /^sveld: \d+ diagnostics? \(/;
 
 describe("parseCliOptions", () => {
-  test("--fail-fast enables failFast", () => {
-    expect(parseCliOptions(["--fail-fast"])).toEqual({ kind: "options", options: { failFast: true } });
-  });
-
-  test("--quiet enables quiet", () => {
-    expect(parseCliOptions(["--quiet"])).toEqual({ kind: "options", options: { quiet: true } });
-  });
-
-  test("--quiet=false disables quiet", () => {
-    expect(parseCliOptions(["--quiet=false"])).toEqual({ kind: "options", options: { quiet: false } });
-  });
-
-  test("quiet is absent by default", () => {
-    expect(parseCliOptions(["--glob", "--types"])).toEqual({
-      kind: "options",
-      options: { glob: true, types: true },
-    });
-  });
-
-  test("--fail-fast=false disables failFast", () => {
-    expect(parseCliOptions(["--fail-fast=false"])).toEqual({ kind: "options", options: { failFast: false } });
-  });
-
-  test("failFast is absent by default", () => {
-    expect(parseCliOptions(["--glob", "--types"])).toEqual({
-      kind: "options",
-      options: { glob: true, types: true },
-    });
-  });
-
-  test("--cache enables the default cache location", () => {
-    expect(parseCliOptions(["--cache"])).toEqual({ kind: "options", options: { cache: true } });
-  });
-
-  test("--cache=<path> sets a custom cache location", () => {
-    expect(parseCliOptions(["--cache=.cache/sveld.json"])).toEqual({
-      kind: "options",
-      options: { cache: ".cache/sveld.json" },
-    });
-  });
-
-  test("--cache=false disables the cache", () => {
-    expect(parseCliOptions(["--cache=false"])).toEqual({ kind: "options", options: { cache: false } });
-  });
-
-  test("--check enables the default snapshot check", () => {
-    expect(parseCliOptions(["--check"])).toEqual({ kind: "options", options: { check: true } });
-  });
-
-  test("--check=<path> sets a custom snapshot location", () => {
-    expect(parseCliOptions(["--check=api-snapshot.json"])).toEqual({
-      kind: "options",
-      options: { check: "api-snapshot.json" },
-    });
-  });
-
-  test("--check=false disables the check", () => {
-    expect(parseCliOptions(["--check=false"])).toEqual({ kind: "options", options: { check: false } });
-  });
-
-  test("--check-level=<value> sets the gate level", () => {
-    expect(parseCliOptions(["--check-level=minor"])).toEqual({ kind: "options", options: { checkLevel: "minor" } });
-  });
-
-  test("--check-examples enables checkExamples", () => {
-    expect(parseCliOptions(["--check-examples"])).toEqual({ kind: "options", options: { checkExamples: true } });
+  test.each<[string[], SveldRuntimeOptions]>([
+    [["--fail-fast"], { failFast: true }],
+    [["--quiet"], { quiet: true }],
+    [["--quiet=false"], { quiet: false }],
+    [["--glob", "--types"], { glob: true, types: true }],
+    [["--fail-fast=false"], { failFast: false }],
+    [["--cache"], { cache: true }],
+    [["--cache=.cache/sveld.json"], { cache: ".cache/sveld.json" }],
+    [["--cache=false"], { cache: false }],
+    [["--check"], { check: true }],
+    [["--check=api-snapshot.json"], { check: "api-snapshot.json" }],
+    [["--check=false"], { check: false }],
+    [["--check-level=minor"], { checkLevel: "minor" }],
+    [["--check-examples"], { checkExamples: true }],
+    [["--report-diagnostics"], { reportDiagnostics: true }],
+    [["--report-diagnostics=false"], { reportDiagnostics: false }],
+    [["--strict"], { strict: true }],
+    [["--strict=errors"], { strict: "errors" }],
+    [["--strict=false"], { strict: false }],
+    [["--check-examples=syntax"], { checkExamples: "syntax" }],
+    [["--stdout"], { stdout: true }],
+    [["--stdout=false"], { stdout: false }],
+    [["--types-format=component"], { typesOptions: { format: "component" } }],
+    [["--types-index-types"], { typesOptions: { indexTypes: true } }],
+    [["--types-index-types=false"], { typesOptions: { indexTypes: false } }],
+    [["--format=json"], { format: "json" }],
+    [["--format=text"], { format: "text" }],
+    [["--format=github"], { format: "github" }],
+    [["--entry", "src/index.js"], { entry: "src/index.js" }],
+    [["--cache", ".cache/sveld.json"], { cache: ".cache/sveld.json" }],
+    [["--check", "api-snapshot.json"], { check: "api-snapshot.json" }],
+    [["--types-format", "component"], { typesOptions: { format: "component" } }],
+    [
+      ["--entry", "src/index.js", "--json", "--cache=.cache/sveld.json"],
+      { entry: "src/index.js", json: true, cache: ".cache/sveld.json" },
+    ],
+    [["--types-format=component", "--types-index-types"], { typesOptions: { format: "component", indexTypes: true } }],
+    [["--cache", "--json"], { cache: true, json: true }],
+    [["--check", "--json"], { check: true, json: true }],
+    [["--cache", "-q"], { cache: true, quiet: true }],
+  ])("%j", (argv, options) => {
+    expect(parseCliOptions(argv)).toEqual({ kind: "options", options });
   });
 
   test("a camelCase flag is rejected with the kebab-case spelling as the suggestion", () => {
@@ -90,85 +67,11 @@ describe("parseCliOptions", () => {
     });
   });
 
-  test("--report-diagnostics enables reportDiagnostics", () => {
-    expect(parseCliOptions(["--report-diagnostics"])).toEqual({
-      kind: "options",
-      options: { reportDiagnostics: true },
-    });
-  });
-
-  test("--report-diagnostics=false disables reportDiagnostics", () => {
-    expect(parseCliOptions(["--report-diagnostics=false"])).toEqual({
-      kind: "options",
-      options: { reportDiagnostics: false },
-    });
-  });
-
-  test("--strict enables strict", () => {
-    expect(parseCliOptions(["--strict"])).toEqual({ kind: "options", options: { strict: true } });
-  });
-
-  test("--strict=errors sets strict to errors", () => {
-    expect(parseCliOptions(["--strict=errors"])).toEqual({ kind: "options", options: { strict: "errors" } });
-  });
-
-  test("--strict=false disables strict", () => {
-    expect(parseCliOptions(["--strict=false"])).toEqual({ kind: "options", options: { strict: false } });
-  });
-
-  test("--check-examples=syntax runs only the markup path", () => {
-    expect(parseCliOptions(["--check-examples=syntax"])).toEqual({
-      kind: "options",
-      options: { checkExamples: "syntax" },
-    });
-  });
-
-  test("--stdout enables stdout", () => {
-    expect(parseCliOptions(["--stdout"])).toEqual({ kind: "options", options: { stdout: true } });
-  });
-
-  test("--stdout=false disables stdout", () => {
-    expect(parseCliOptions(["--stdout=false"])).toEqual({ kind: "options", options: { stdout: false } });
-  });
-
   test("--stdout=<value> is a usage error", () => {
     expect(parseCliOptions(["--stdout=yaml"])).toEqual({
       kind: "usage-error",
       message: 'sveld: --stdout does not take a value; got "yaml".',
     });
-  });
-
-  test("--types-format=component sets typesOptions.format", () => {
-    expect(parseCliOptions(["--types-format=component"])).toEqual({
-      kind: "options",
-      options: { typesOptions: { format: "component" } },
-    });
-  });
-
-  test("--types-index-types enables typesOptions.indexTypes", () => {
-    expect(parseCliOptions(["--types-index-types"])).toEqual({
-      kind: "options",
-      options: { typesOptions: { indexTypes: true } },
-    });
-  });
-
-  test("--types-index-types=false disables typesOptions.indexTypes", () => {
-    expect(parseCliOptions(["--types-index-types=false"])).toEqual({
-      kind: "options",
-      options: { typesOptions: { indexTypes: false } },
-    });
-  });
-
-  test("--format=json sets format to json", () => {
-    expect(parseCliOptions(["--format=json"])).toEqual({ kind: "options", options: { format: "json" } });
-  });
-
-  test("--format=text sets format to text", () => {
-    expect(parseCliOptions(["--format=text"])).toEqual({ kind: "options", options: { format: "text" } });
-  });
-
-  test("--format=github sets format to github", () => {
-    expect(parseCliOptions(["--format=github"])).toEqual({ kind: "options", options: { format: "github" } });
   });
 
   test("a bare --format is a usage error, and --format takes its value either way", () => {
@@ -207,58 +110,7 @@ describe("parseCliOptions", () => {
       arg: "true",
       positionalHint: true,
     });
-  });
-
-  test("a positional argument after --fail-fast hints at the space-separated form", () => {
-    expect(parseCliOptions(["--fail-fast", "foo"])).toEqual({
-      kind: "unknown",
-      arg: "foo",
-      positionalHint: true,
-    });
-  });
-
-  test("--entry accepts its value as the next argument", () => {
-    expect(parseCliOptions(["--entry", "src/index.js"])).toEqual({
-      kind: "options",
-      options: { entry: "src/index.js" },
-    });
-  });
-
-  test("--cache accepts its value as the next argument", () => {
-    expect(parseCliOptions(["--cache", ".cache/sveld.json"])).toEqual({
-      kind: "options",
-      options: { cache: ".cache/sveld.json" },
-    });
-  });
-
-  test("--check accepts its value as the next argument", () => {
-    expect(parseCliOptions(["--check", "api-snapshot.json"])).toEqual({
-      kind: "options",
-      options: { check: "api-snapshot.json" },
-    });
-  });
-
-  test("--types-format accepts its value as the next argument", () => {
-    expect(parseCliOptions(["--types-format", "component"])).toEqual({
-      kind: "options",
-      options: { typesOptions: { format: "component" } },
-    });
-  });
-
-  test("space-separated and = forms combine across multiple flags", () => {
-    expect(parseCliOptions(["--entry", "src/index.js", "--json", "--cache=.cache/sveld.json"])).toEqual({
-      kind: "options",
-      options: { entry: "src/index.js", json: true, cache: ".cache/sveld.json" },
-    });
-  });
-
-  test("multiple flags that each set a typesOptions key merge into one object instead of clobbering each other", () => {
-    expect(parseCliOptions(["--types-format=component", "--types-index-types"])).toEqual({
-      kind: "options",
-      options: {
-        typesOptions: { format: "component", indexTypes: true },
-      },
-    });
+    expect(parseCliOptions(["--fail-fast", "foo"])).toEqual({ kind: "unknown", arg: "foo", positionalHint: true });
   });
 
   test("--entry followed by another flag falls back to a usage error naming the flag", () => {
@@ -288,28 +140,6 @@ describe("parseCliOptions", () => {
     });
   });
 
-  test("--cache followed by another flag falls back to the default cache location", () => {
-    expect(parseCliOptions(["--cache", "--json"])).toEqual({
-      kind: "options",
-      options: { cache: true, json: true },
-    });
-  });
-
-  test("--check followed by another flag falls back to the default snapshot path", () => {
-    expect(parseCliOptions(["--check", "--json"])).toEqual({
-      kind: "options",
-      options: { check: true, json: true },
-    });
-  });
-
-  test("boolean flags never consume a following argument as a value", () => {
-    expect(parseCliOptions(["--json", "COMPONENT.md"])).toEqual({
-      kind: "unknown",
-      arg: "COMPONENT.md",
-      positionalHint: true,
-    });
-  });
-
   test("--help short-circuits before later flags are parsed", () => {
     expect(parseCliOptions(["--help", "--markdwon"])).toEqual({ kind: "help" });
   });
@@ -324,44 +154,80 @@ describe("parseCliOptions", () => {
     expect(parseCliOptions(["-q", "--json"])).toEqual({ kind: "options", options: { quiet: true, json: true } });
   });
 
-  test("a value-taking flag does not consume a following short flag", () => {
-    expect(parseCliOptions(["--cache", "-q"])).toEqual({ kind: "options", options: { cache: true, quiet: true } });
-  });
-
   test("an unknown single-dash flag is rejected", () => {
     expect(parseCliOptions(["-x"])).toEqual({ kind: "unknown", arg: "-x" });
   });
 });
 
-describe("cli() entry resolution failures", () => {
-  // `process.exitCode = undefined` does not clear a previously-set numeric
-  // exit code (Node/Bun ignore the assignment), so `0` is used as the
-  // neutral baseline instead of relying on the initial `undefined` state.
-  let dir: string;
+const BUTTON_BARREL = 'export { default as Button } from "./Button.svelte";\n';
+const PLAIN_BUTTON = "<script></script>\n<button>Click</button>\n";
+const REQUIRED_LABEL_BUTTON = "<script>\n  export let label;\n</script>\n<button>{label}</button>\n";
+const PHANTOM_SOURCE =
+  "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n";
+
+const PLAIN = { "src/Button.svelte": PLAIN_BUTTON, "src/index.js": BUTTON_BARREL };
+const LABELLED = {
+  "src/Button.svelte": '<script>\n  export let label = "";\n</script>\n<button>{label}</button>\n',
+  "src/index.js": BUTTON_BARREL,
+};
+const PHANTOM = {
+  "src/Phantom.svelte": PHANTOM_SOURCE,
+  "src/index.js": 'export { default as Phantom } from "./Phantom.svelte";\n',
+};
+
+let dir: string;
+let errorSpy: ReturnType<typeof jest.spyOn>;
+let logSpy: ReturnType<typeof jest.spyOn>;
+let stdoutSpy: ReturnType<typeof jest.spyOn>;
+
+function writeFiles(files: Record<string, string>) {
+  for (const [name, text] of Object.entries(files)) {
+    // Resolved, since Windows throws EEXIST for `mkdir(".")`.
+    mkdirSync(dirname(resolve(name)), { recursive: true });
+    writeFileSync(name, text);
+  }
+}
+
+/** Runs each test of the describe from a temp folder holding `files`, with the output streams silenced. */
+function inProject(files: Record<string, string> = {}) {
   let previousCwd: string;
   let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
     previousCwd = process.cwd();
     previousArgv = process.argv;
+    // `process.exitCode = undefined` does not clear a previously-set numeric
+    // exit code (Node/Bun ignore the assignment), so `0` is used as the
+    // neutral baseline instead of relying on the initial `undefined` state.
     process.exitCode = 0;
-    process.argv = ["bun", "cli.js"];
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-entry-"));
+    dir = mkdtempSync(join(tmpdir(), "sveld-cli-"));
     process.chdir(dir);
+    writeFiles(files);
     errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+    stdoutSpy = jest.spyOn(process.stdout, "write").mockImplementation(() => true);
   });
 
   afterEach(() => {
     process.chdir(previousCwd);
     process.argv = previousArgv;
     process.exitCode = 0;
+    setQuiet(false);
     rmSync(dir, { recursive: true, force: true });
     jest.restoreAllMocks();
   });
+}
+
+async function run(...args: string[]) {
+  process.argv = ["bun", "cli.js", ...args];
+  await cli(process);
+}
+
+describe("cli() entry resolution failures", () => {
+  inProject();
 
   test("sets exitCode 2 and writes nothing when no entry and no src/index.js fallback exist", async () => {
-    await cli(process);
+    await run();
 
     expect(process.exitCode).toBe(2);
     expect(existsSync(join(dir, "types"))).toBe(false);
@@ -372,7 +238,7 @@ describe("cli() entry resolution failures", () => {
     mkdirSync(join(dir, "src"), { recursive: true });
     writeFileSync(join(dir, "src", "index.js"), "export {};\n");
 
-    await cli(process);
+    await run();
 
     expect(process.exitCode).toBe(0);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('using "src/index.js"'));
@@ -381,9 +247,7 @@ describe("cli() entry resolution failures", () => {
   test("a mistyped --entry exits 2 instead of falling back to src/index.js", async () => {
     mkdirSync(join(dir, "src"), { recursive: true });
     writeFileSync(join(dir, "src", "index.js"), "export {};\n");
-    process.argv = ["bun", "cli.js", "--entry=src/indx.js"];
-
-    await cli(process);
+    await run("--entry=src/indx.js");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Invalid entry point"));
@@ -395,7 +259,7 @@ describe("cli() entry resolution failures", () => {
     writeFileSync(join(dir, "src", "index.js"), "export {};\n");
     writeFileSync(join(dir, "package.json"), JSON.stringify({ svelte: "./src/missing.js" }));
 
-    await cli(process);
+    await run();
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(
@@ -405,32 +269,12 @@ describe("cli() entry resolution failures", () => {
 });
 
 describe("cli() config file errors", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    process.argv = ["bun", "cli.js"];
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-config-error-"));
-    process.chdir(dir);
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject();
 
   test("a config file with a syntax error exits 2 with its message, not a stack trace", async () => {
     writeFileSync(join(dir, "sveld.config.js"), "export default { json: true,, };\n");
-    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
-    await cli(process);
+    await run();
 
     expect(process.exitCode).toBe(2);
     // Other test files log concurrently under --parallel, so find this call by content.
@@ -443,41 +287,15 @@ describe("cli() config file errors", () => {
 });
 
 describe("cli() --config", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-config-flag-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    mkdirSync(join(dir, "configs"), { recursive: true });
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    writeFileSync(
-      join(dir, "sveld.config.js"),
-      'export default { json: true, jsonOptions: { outFile: "root.json" } };\n',
-    );
-    writeFileSync(join(dir, "configs", "custom.config.js"), "export default { markdown: true };\n");
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
+  inProject({
+    "src/Button.svelte": PLAIN_BUTTON,
+    "src/index.js": BUTTON_BARREL,
+    "sveld.config.js": 'export default { json: true, jsonOptions: { outFile: "root.json" } };\n',
+    "configs/custom.config.js": "export default { markdown: true };\n",
   });
 
   test("loads the given file instead of the discovered sveld.config.js", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--config", "configs/custom.config.js", "--quiet"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--config", "configs/custom.config.js", "--quiet");
 
     expect(process.exitCode).toBe(0);
     expect(existsSync(join(dir, "COMPONENT_INDEX.md"))).toBe(true);
@@ -485,9 +303,7 @@ describe("cli() --config", () => {
   });
 
   test("a path that does not exist exits 2 without generating anything", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--config=configs/missing.config.js"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--config=configs/missing.config.js");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith('sveld: config file "configs/missing.config.js" does not exist.');
@@ -496,32 +312,10 @@ describe("cli() --config", () => {
 });
 
 describe("cli() unknown flag", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-unknown-flag-"));
-    process.chdir(dir);
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject();
 
   test("sets exitCode 2 and writes no output files for an unknown flag", async () => {
-    process.argv = ["bun", "cli.js", "--markdwon"];
-
-    await cli(process);
+    await run("--markdwon");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith('sveld: unknown flag "--markdwon". Did you mean "--markdown"?');
@@ -531,121 +325,23 @@ describe("cli() unknown flag", () => {
 });
 
 describe("cli() --cache", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-cache-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      '<script>\n  export let label = "";\n</script>\n<button>{label}</button>\n',
-    );
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-  });
+  inProject(LABELLED);
 
   test("is on by default: a plain run creates the default cache file", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js"];
-
-    await cli(process);
+    await run("--entry=src/index.js");
 
     expect(existsSync(join(dir, "src", "node_modules", ".cache", "sveld", "parse-cache.json"))).toBe(true);
   });
 
   test("--cache=false reaches generateBundle as false and creates no cache file", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--cache=false"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--cache=false");
 
     expect(existsSync(join(dir, "src", "node_modules", ".cache"))).toBe(false);
-  });
-
-  test("--entry accepts its value as a space-separated argument", async () => {
-    process.argv = ["bun", "cli.js", "--entry", "src/index.js"];
-
-    await cli(process);
-
-    expect(process.exitCode).toBe(0);
-    expect(existsSync(join(dir, "types", "Button.svelte.d.ts"))).toBe(true);
-  });
-});
-
-describe("cli() --entry followed by another flag", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-entry-flag-"));
-    process.chdir(dir);
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
-
-  test("sets exitCode 2 and reports a usage error naming --entry", async () => {
-    process.argv = ["bun", "cli.js", "--entry", "--json"];
-
-    await cli(process);
-
-    expect(process.exitCode).toBe(2);
-    expect(errorSpy).toHaveBeenCalledWith("sveld: --entry requires a value (pass --entry=<value> or --entry <value>).");
-    expect(existsSync(join(dir, "types"))).toBe(false);
-    expect(existsSync(join(dir, "COMPONENT_API.json"))).toBe(false);
   });
 });
 
 describe("cli() generation errors", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-generation-errors-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      '<script>\n  export let label = "";\n</script>\n<button>{label}</button>\n',
-    );
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(console, "log").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject(LABELLED);
 
   test("without --fail-fast, a parse error still exits 1 after writing the other components", async () => {
     writeFileSync(
@@ -656,9 +352,7 @@ describe("cli() generation errors", () => {
       join(dir, "src", "index.js"),
       'export { default as Button } from "./Button.svelte";\nexport { default as Broken } from "./Broken.svelte";\n',
     );
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json");
 
     expect(process.exitCode).toBe(1);
     expect(existsSync(join(dir, "COMPONENT_API.json"))).toBe(true);
@@ -666,9 +360,7 @@ describe("cli() generation errors", () => {
 
   test("an unresolved re-export alias prints one clear line and exits 2, not a raw stack trace", async () => {
     writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "$components/Button.svelte";\n');
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -678,39 +370,10 @@ describe("cli() generation errors", () => {
 });
 
 describe("cli() --quiet", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-quiet-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      '<script>\n  export let label = "";\n</script>\n<button>{label}</button>\n',
-    );
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    setQuiet(false);
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject(LABELLED);
 
   test("a plain run prints writer progress lines to stderr", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--markdown"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--markdown");
 
     expect(errorSpy).toHaveBeenCalledWith('created 2 of 2 TypeScript definitions in "types".');
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('created "COMPONENT_API.json".'));
@@ -718,9 +381,7 @@ describe("cli() --quiet", () => {
   });
 
   test("--quiet suppresses writer progress lines but still writes output files", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--markdown", "--quiet"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--markdown", "--quiet");
 
     expect(errorSpy).not.toHaveBeenCalled();
     expect(existsSync(join(dir, "types", "Button.svelte.d.ts"))).toBe(true);
@@ -730,53 +391,26 @@ describe("cli() --quiet", () => {
 
   test("quiet: true in the config file suppresses progress lines", async () => {
     writeFileSync(join(dir, "sveld.config.js"), "export default { quiet: true };\n");
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json");
 
     expect(errorSpy).not.toHaveBeenCalled();
   });
 
   test("--quiet does not suppress the fallback-entry warning", async () => {
-    process.argv = ["bun", "cli.js", "--quiet"];
-
-    await cli(process);
+    await run("--quiet");
 
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('using "src/index.js"'));
   });
 });
 
 describe("cli() --types-format merges with config file typesOptions", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-types-format-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      '<script>\n  export let label = "";\n</script>\n<button>{label}</button>\n',
-    );
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    writeFileSync(join(dir, "sveld.config.js"), 'export default { typesOptions: { outDir: "custom-types" } };\n');
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
+  inProject({
+    ...LABELLED,
+    "sveld.config.js": 'export default { typesOptions: { outDir: "custom-types" } };\n',
   });
 
   test("--types-format=component keeps the config file's typesOptions.outDir", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types-format=component"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types-format=component");
 
     const outputPath = join(dir, "custom-types", "Button.svelte.d.ts");
     expect(existsSync(outputPath)).toBe(true);
@@ -785,35 +419,10 @@ describe("cli() --types-format merges with config file typesOptions", () => {
 });
 
 describe("cli() --types-* usage errors", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-types-error-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject(PLAIN);
 
   test("--types-format=oops errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types-format=oops"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types-format=oops");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(
@@ -824,40 +433,10 @@ describe("cli() --types-* usage errors", () => {
 });
 
 describe("cli() --stdout", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-  let stdoutSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-stdout-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      '<script>\n  export let label = "";\n</script>\n<button>{label}</button>\n',
-    );
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    stdoutSpy = jest.spyOn(process.stdout, "write").mockImplementation(() => true);
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject(LABELLED);
 
   test("--json --stdout prints the combined JSON document to stdout and writes nothing to disk", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--stdout"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--stdout");
 
     expect(process.exitCode).toBe(0);
     expect(stdoutSpy).toHaveBeenCalledTimes(1);
@@ -868,9 +447,7 @@ describe("cli() --stdout", () => {
   });
 
   test("--markdown --stdout prints the Markdown document to stdout and writes nothing to disk", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--markdown", "--stdout"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--markdown", "--stdout");
 
     expect(process.exitCode).toBe(0);
     expect(stdoutSpy).toHaveBeenCalledTimes(1);
@@ -880,9 +457,7 @@ describe("cli() --stdout", () => {
   });
 
   test("--stdout with no document-producing output errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--stdout"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--stdout");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("--stdout requires exactly one of"));
@@ -891,9 +466,7 @@ describe("cli() --stdout", () => {
   });
 
   test("--json --markdown --stdout errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--markdown", "--stdout"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--markdown", "--stdout");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("--stdout requires exactly one of"));
@@ -903,9 +476,7 @@ describe("cli() --stdout", () => {
   });
 
   test("--json --types --stdout errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--types", "--stdout"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--types", "--stdout");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("--stdout cannot be combined with --types"));
@@ -914,9 +485,7 @@ describe("cli() --stdout", () => {
   });
 
   test("--json --check --stdout errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--check", "--stdout"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--check", "--stdout");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("--stdout cannot be combined with --check"));
@@ -925,9 +494,7 @@ describe("cli() --stdout", () => {
   });
 
   test("--stdout=yaml errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--json", "--stdout=yaml"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--json", "--stdout=yaml");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("--stdout does not take a value"));
@@ -936,35 +503,10 @@ describe("cli() --stdout", () => {
 });
 
 describe("cli() --format usage error", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-format-error-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject(PLAIN);
 
   test("--format=yaml errors and generates nothing", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--format=yaml"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--format=yaml");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(
@@ -974,41 +516,14 @@ describe("cli() --format usage error", () => {
     expect(existsSync(join(dir, "types"))).toBe(false);
   });
 });
+
 describe("cli() errors under --format=json", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-  let written: string[];
+  inProject();
 
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-json-error-"));
-    process.chdir(dir);
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    written = [];
-    jest.spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
-      written.push(String(chunk));
-      return true;
-    });
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
-
-  const printed = () => JSON.parse(written.join("")) as unknown;
+  const printed = () => JSON.parse(stdoutSpy.mock.calls.map((call: unknown[]) => call[0]).join("")) as unknown;
 
   test("an unknown flag prints one error object on stdout and exits 2", async () => {
-    process.argv = ["bun", "cli.js", "--format", "json", "--markdwon"];
-
-    await cli(process);
+    await run("--format", "json", "--markdwon");
 
     expect(process.exitCode).toBe(2);
     expect(printed()).toEqual({
@@ -1020,9 +535,7 @@ describe("cli() errors under --format=json", () => {
   });
 
   test("a missing entry is kind entry", async () => {
-    process.argv = ["bun", "cli.js", "--format=json", "--entry=src/missing.js"];
-
-    await cli(process);
+    await run("--format=json", "--entry=src/missing.js");
 
     expect(process.exitCode).toBe(2);
     expect(printed()).toMatchObject({ ok: false, error: { kind: "entry" } });
@@ -1030,49 +543,18 @@ describe("cli() errors under --format=json", () => {
 });
 
 describe("cli() --format with --check", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let stdoutSpy: ReturnType<typeof jest.spyOn>;
-  let logSpy: ReturnType<typeof jest.spyOn>;
+  inProject(PLAIN);
 
   beforeEach(async () => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-format-check-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    stdoutSpy = jest.spyOn(process.stdout, "write").mockImplementation(() => true);
-    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-
     // Snapshot a prop-less Button, then add a required prop so `--check` has a breaking change to report.
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json"];
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json");
     stdoutSpy.mockClear();
     logSpy.mockClear();
-
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      "<script>\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
+    writeFileSync("src/Button.svelte", REQUIRED_LABEL_BUTTON);
   });
 
   test("--format=json prints the CheckResult as JSON to stdout", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--format=json"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check", "--format=json");
 
     expect(process.exitCode).toBe(1);
     expect(logSpy).not.toHaveBeenCalled();
@@ -1086,9 +568,7 @@ describe("cli() --format with --check", () => {
   });
 
   test("--format=text keeps the text report on stdout (default behavior unchanged)", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--format=text"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check", "--format=text");
 
     expect(process.exitCode).toBe(1);
     expect(stdoutSpy).not.toHaveBeenCalled();
@@ -1096,9 +576,7 @@ describe("cli() --format with --check", () => {
   });
 
   test("omitting --format keeps the text report on stdout", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check");
 
     expect(process.exitCode).toBe(1);
     expect(stdoutSpy).not.toHaveBeenCalled();
@@ -1107,36 +585,10 @@ describe("cli() --format with --check", () => {
 });
 
 describe("cli() --check with no snapshot", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let logSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-check-missing-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject(PLAIN);
 
   test("exits 2 when the snapshot is missing, so a mistyped path can't pass CI", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check=snapshots/api.json"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check=snapshots/api.json");
 
     expect(process.exitCode).toBe(2);
     expect(logSpy).toHaveBeenCalledWith(
@@ -1145,9 +597,7 @@ describe("cli() --check with no snapshot", () => {
   });
 
   test("exits 0 when this run writes the snapshot (`--json --check`)", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json", "--check"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json", "--check");
 
     expect(process.exitCode).toBe(0);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("no snapshot found"));
@@ -1156,73 +606,37 @@ describe("cli() --check with no snapshot", () => {
 });
 
 describe("cli() --check-level", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let logSpy: ReturnType<typeof jest.spyOn>;
+  inProject(PLAIN);
 
   beforeEach(async () => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-check-level-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Button } from "./Button.svelte";\n');
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-
     // Snapshot a prop-less Button, then add a new optional prop so `--check`
     // has a minor (additive) change to report, not a breaking one.
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json"];
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json");
     logSpy.mockClear();
-
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      '<script>\n  export let icon = "";\n</script>\n<button>{icon}</button>\n',
-    );
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
+    writeFileSync("src/Button.svelte", '<script>\n  export let icon = "";\n</script>\n<button>{icon}</button>\n');
   });
 
   test("defaults to major: a minor change does not fail the run", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check");
 
     expect(process.exitCode).toBe(0);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Suggested semver bump: minor."));
   });
 
   test("--check-level=minor fails the run on a minor change", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--check-level=minor"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check", "--check-level=minor");
 
     expect(process.exitCode).toBe(1);
   });
 
   test("--check-level=patch fails the run on a minor change", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--check-level=patch"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check", "--check-level=patch");
 
     expect(process.exitCode).toBe(1);
   });
 
   test("rejects an invalid --check-level value", async () => {
-    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--check-level=oops"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check", "--check-level=oops");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(
@@ -1230,14 +644,12 @@ describe("cli() --check-level", () => {
     );
   });
 
-  test("a schema mismatch exits 1 (usage error) regardless of --check-level", async () => {
+  test("a schema mismatch exits 1 regardless of --check-level", async () => {
     const snapshotPath = join(dir, "COMPONENT_API.json");
     const snapshot = JSON.parse(readFileSync(snapshotPath, "utf-8"));
     writeFileSync(snapshotPath, JSON.stringify({ ...snapshot, schemaVersion: 99 }));
 
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--check-level=patch"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--check", "--check-level=patch");
 
     expect(process.exitCode).toBe(1);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("[schema] snapshot schemaVersion 99 differs from"));
@@ -1245,40 +657,16 @@ describe("cli() --check-level", () => {
 });
 
 describe("cli() --format with --report-diagnostics", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
+  inProject(PHANTOM);
+
   let stderrSpy: ReturnType<typeof jest.spyOn>;
-  let errorSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-format-diagnostics-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    writeFileSync(
-      join(dir, "src", "Phantom.svelte"),
-      "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
-    writeFileSync(join(dir, "src", "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     stderrSpy = jest.spyOn(process.stderr, "write").mockImplementation(() => true);
   });
 
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
-
   test("--format=json prints the diagnostics as JSON to stderr", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--report-diagnostics", "--format=json"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--report-diagnostics", "--format=json");
 
     expect(process.exitCode).toBe(0);
     expect(stderrSpy).toHaveBeenCalledTimes(1);
@@ -1288,19 +676,15 @@ describe("cli() --format with --report-diagnostics", () => {
   });
 
   test("--format=text keeps the text summary on stderr (default behavior unchanged)", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--report-diagnostics", "--format=text"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--report-diagnostics", "--format=text");
 
     expect(stderrSpy).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(DIAGNOSTICS_SUMMARY_REGEX));
   });
 
   test("--format=json with no diagnostics prints nothing, same as text", async () => {
-    writeFileSync(join(dir, "src", "Phantom.svelte"), "<script></script>\n<button>Click</button>\n");
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--report-diagnostics", "--format=json"];
-
-    await cli(process);
+    writeFileSync(join(dir, "src", "Phantom.svelte"), PLAIN_BUTTON);
+    await run("--entry=src/index.js", "--types=false", "--report-diagnostics", "--format=json");
 
     expect(stderrSpy).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
@@ -1308,32 +692,7 @@ describe("cli() --format with --report-diagnostics", () => {
 });
 
 describe("cli() exit codes", () => {
-  let dir: string;
-  let previousCwd: string;
-  let previousArgv: string[];
-  let errorSpy: ReturnType<typeof jest.spyOn>;
-  let stdoutSpy: ReturnType<typeof jest.spyOn>;
-  let logSpy: ReturnType<typeof jest.spyOn>;
-
-  beforeEach(() => {
-    previousCwd = process.cwd();
-    previousArgv = process.argv;
-    process.exitCode = 0;
-    dir = mkdtempSync(join(tmpdir(), "sveld-cli-exit-codes-"));
-    process.chdir(dir);
-    mkdirSync(join(dir, "src"), { recursive: true });
-    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    stdoutSpy = jest.spyOn(process.stdout, "write").mockImplementation(() => true);
-    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    process.chdir(previousCwd);
-    process.argv = previousArgv;
-    process.exitCode = 0;
-    rmSync(dir, { recursive: true, force: true });
-    jest.restoreAllMocks();
-  });
+  inProject({ "src/index.js": BUTTON_BARREL });
 
   test("sets exitCode 2 and prints the error to stderr when --fail-fast rethrows a parse failure", async () => {
     writeFileSync(
@@ -1341,9 +700,7 @@ describe("cli() exit codes", () => {
       "<script>\n  export let label = ;\n</script>\n<button>{label}</button>\n",
     );
     writeFileSync(join(dir, "src", "index.js"), 'export { default as Broken } from "./Broken.svelte";\n');
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json", "--fail-fast"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json", "--fail-fast");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalled();
@@ -1351,27 +708,17 @@ describe("cli() exit codes", () => {
   });
 
   test("sets exitCode 1 when diagnostics exist under --strict without --check", async () => {
-    writeFileSync(
-      join(dir, "src", "Phantom.svelte"),
-      "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
+    writeFileSync(join(dir, "src", "Phantom.svelte"), PHANTOM_SOURCE);
     writeFileSync(join(dir, "src", "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json", "--strict"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json", "--strict");
 
     expect(process.exitCode).toBe(1);
   });
 
   test("--strict=errors keeps exitCode 0 when only warning-severity diagnostics exist", async () => {
-    writeFileSync(
-      join(dir, "src", "Phantom.svelte"),
-      "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
+    writeFileSync(join(dir, "src", "Phantom.svelte"), PHANTOM_SOURCE);
     writeFileSync(join(dir, "src", "index.js"), 'export { default as Phantom } from "./Phantom.svelte";\n');
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json", "--strict=errors"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json", "--strict=errors");
 
     expect(process.exitCode).toBe(0);
   });
@@ -1382,47 +729,34 @@ describe("cli() exit codes", () => {
       '<script>\n  /**\n   * @internal\n   * @typedef {{ id: string }} Secret\n   */\n  /** @type {Secret} */\n  export let value = { id: "a" };\n</script>\n',
     );
     writeFileSync(join(dir, "src", "index.js"), 'export { default as Broken } from "./Broken.svelte";\n');
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json", "--strict=errors"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json", "--strict=errors");
 
     expect(process.exitCode).toBe(1);
   });
 
   test("--strict=oops is a usage error", async () => {
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--strict=oops"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--strict=oops");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('--strict must be "errors"'));
   });
 
   test("exits 1 when a --check breaking change and --strict diagnostics both apply in one run", async () => {
-    writeFileSync(join(dir, "src", "Button.svelte"), "<script></script>\n<button>Click</button>\n");
-    writeFileSync(
-      join(dir, "src", "Phantom.svelte"),
-      "<script>\n  /** @event {CustomEvent<null>} phantom */\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
+    writeFileSync(join(dir, "src", "Button.svelte"), PLAIN_BUTTON);
+    writeFileSync(join(dir, "src", "Phantom.svelte"), PHANTOM_SOURCE);
     writeFileSync(
       join(dir, "src", "index.js"),
       'export { default as Button } from "./Button.svelte";\nexport { default as Phantom } from "./Phantom.svelte";\n',
     );
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json"];
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json");
     stdoutSpy.mockClear();
     logSpy.mockClear();
     errorSpy.mockClear();
 
     // Add a required prop to Button so `--check` has a breaking change to report,
     // alongside Phantom's pre-existing diagnostic.
-    writeFileSync(
-      join(dir, "src", "Button.svelte"),
-      "<script>\n  export let label;\n</script>\n<button>{label}</button>\n",
-    );
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--check", "--strict"];
-
-    await cli(process);
+    writeFileSync(join(dir, "src", "Button.svelte"), REQUIRED_LABEL_BUTTON);
+    await run("--entry=src/index.js", "--types=false", "--check", "--strict");
 
     expect(process.exitCode).toBe(1);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Suggested semver bump: major."));
@@ -1455,9 +789,7 @@ describe("cli() exit codes", () => {
       ].join("\n"),
     );
     writeFileSync(join(dir, "src", "index.js"), 'export { default as Documented } from "./Documented.svelte";\n');
-    process.argv = ["bun", "cli.js", "--entry=src/index.js", "--types=false", "--json", "--check-examples"];
-
-    await cli(process);
+    await run("--entry=src/index.js", "--types=false", "--json", "--check-examples");
 
     expect(process.exitCode).toBe(2);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("TypeScript 7"));
@@ -1480,9 +812,7 @@ describe("cli() --help", () => {
   });
 
   test("documents the exit codes for --strict and --check as 1, and no code past 2", async () => {
-    process.argv = ["bun", "cli.js", "--help"];
-
-    await cli(process);
+    await run("--help");
 
     const help = logSpy.mock.calls.map((call: unknown[]) => call[0]).join("\n");
     expect(help).toContain("Exit with code 1 when diagnostics exist");
