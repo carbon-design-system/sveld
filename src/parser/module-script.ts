@@ -265,8 +265,11 @@ export function walkModuleScript(ctx: ParserContext): void {
   walk(module, {
     enter(node, parent) {
       // The module script is in scope for the instance script's prop defaults.
-      if (node.type === "FunctionDeclaration" && node.id?.name) ctx.funcDecls.set(node.id.name, node);
-      if (node.type === "VariableDeclaration") ctx.vars.add(node);
+      if (
+        node.type === "VariableDeclaration" &&
+        (parent?.type === "Program" || parent?.type === "ExportNamedDeclaration")
+      )
+        ctx.vars.add(node);
 
       if (node.type === "ExportNamedDeclaration") {
         if (node.declaration != null) {

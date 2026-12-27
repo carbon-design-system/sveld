@@ -19,6 +19,7 @@ import { returnTypeOfFunctionType } from "../type-text";
 import type { ParserContext } from "./context";
 import { trackPropLocalName } from "./context";
 import { extractJsDocType } from "./jsdoc";
+import { functionDeclarationInScope, variableDeclarationsInScope } from "./scopes";
 import { defaultSourceText, nodeSourceText, sourceAtPos, sourceForExpression } from "./source-position";
 import { buildFunctionDeclarationSignature, trackAdditionalTypeDependencyNode } from "./type-resolution";
 import { formatParamList } from "./utils";
@@ -161,7 +162,7 @@ function processInitializerWithoutAssertion(ctx: ParserContext, init: unknown, d
 
         // JSDoc is read off the declaration, since `function defaultX() {}` has
         // no initializer.
-        const funcNode = ctx.funcDecls.get(name);
+        const funcNode = functionDeclarationInScope(ctx, name);
         if (funcNode) {
           const resolvedJSDoc = resolveLocalVarJSDoc(ctx, name);
           return {
@@ -256,7 +257,7 @@ function processCallInitializer(
     // literal default.
     if (sameFileReturnType) return { ...result, type: sameFileReturnType.type };
 
-    if (ctx.funcDecls.has(calleeName) || localFunctionValuedInitializer(ctx, calleeName)) {
+    if (functionDeclarationInScope(ctx, calleeName) || localFunctionValuedInitializer(ctx, calleeName)) {
       return { ...result, pendingCallDefault: { calleeName } };
     }
 
@@ -490,7 +491,7 @@ export function literalType(node: unknown, mode: LiteralTypeMode): string | unde
 export function inferVariableInitializerType(ctx: ParserContext, name: string, exactArity = false): string | undefined {
   const init = resolveLocalVarInitializer(ctx, name);
   if (init === undefined) {
-    const funcDecl = ctx.funcDecls.get(name);
+    const funcDecl = functionDeclarationInScope(ctx, name);
     return funcDecl && localFunctionType(ctx, name, funcDecl, exactArity);
   }
 
@@ -585,7 +586,7 @@ function unwrapStateInitializer(init: Expression): Expression {
 }
 
 function resolveLocalVarInitializer(ctx: ParserContext, name: string, constOnly = false): Expression | undefined {
-  for (const decl of ctx.vars) {
+  for (const decl of variableDeclarationsInScope(ctx, name)) {
     if (constOnly && decl.kind !== "const") continue;
     for (const declarator of decl.declarations) {
       if (isIdentifier(declarator.id) && declarator.id.name === name && declarator.init) return declarator.init;
@@ -614,7 +615,7 @@ function resolveSameFileCallReturnType(
   const resolvedJSDoc = resolveLocalVarJSDoc(ctx, calleeName);
   if (resolvedJSDoc?.returnType) return { type: resolvedJSDoc.returnType, declared: true };
 
-  const funcNode = ctx.funcDecls.get(calleeName) ?? localFunctionValuedInitializer(ctx, calleeName);
+  const funcNode = functionDeclarationInScope(ctx, calleeName) ?? localFunctionValuedInitializer(ctx, calleeName);
   if (!funcNode) return undefined;
 
   const declared = functionReturnTypeAnnotationText(ctx, funcNode) ?? bindingCallableReturnTypeText(ctx, calleeName);
@@ -635,7 +636,7 @@ function localFunctionValuedInitializer(
 // An arrow that omits `): string` needs the binding's
 // `const f: () => string` annotation for its return type.
 function bindingCallableReturnTypeText(ctx: ParserContext, name: string): string | undefined {
-  for (const decl of ctx.vars) {
+  for (const decl of variableDeclarationsInScope(ctx, name)) {
     for (const declarator of decl.declarations) {
       const id = declarator.id;
       if (!isIdentifier(id) || id.name !== name) continue;

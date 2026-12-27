@@ -44,6 +44,24 @@ export function isBoundInNestedScope(ctx: ParserContext, name: string): boolean 
   return false;
 }
 
+function nestedScopeDeclaration(ctx: ParserContext, name: string): ScopeBinding["declaration"] {
+  return ctx.activeScopes.findLast((scope) => scope.has(name))?.get(name)?.declaration;
+}
+
+// The declarations `name` may be read from where the walk is: the one
+// in a scope around it, else the scripts' top-level ones.
+export function variableDeclarationsInScope(ctx: ParserContext, name: string): Iterable<VariableDeclaration> {
+  if (!isBoundInNestedScope(ctx, name)) return ctx.vars;
+  const nested = nestedScopeDeclaration(ctx, name);
+  return nested?.type === "VariableDeclaration" ? [nested] : [];
+}
+
+export function functionDeclarationInScope(ctx: ParserContext, name: string): FunctionDeclaration | undefined {
+  if (!isBoundInNestedScope(ctx, name)) return ctx.funcDecls.get(name);
+  const nested = nestedScopeDeclaration(ctx, name);
+  return nested?.type === "FunctionDeclaration" ? nested : undefined;
+}
+
 export function isCalleeBoundInNestedScope(ctx: ParserContext, callee: unknown): boolean {
   let node = callee;
   while (isMemberExpression(node)) node = node.object;
@@ -156,7 +174,7 @@ function declareVariableDeclaration(
       declareScopeBinding(
         targetScope,
         identifier,
-        options?.forceProp ? { kind: "prop", publicPropName: identifier } : { kind: "local" },
+        options?.forceProp ? { kind: "prop", publicPropName: identifier } : { kind: "local", declaration },
       );
     }
   }
@@ -181,6 +199,8 @@ function declareStatement(
       declareVariableDeclaration(statement, lexicalScope, varScope, options);
       break;
     case "FunctionDeclaration":
+      declareScopeBinding(lexicalScope, statement.id.name, { kind: "local", declaration: statement });
+      break;
     case "ClassDeclaration":
       declareLocals(lexicalScope, statement.id);
       break;

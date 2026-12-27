@@ -2,7 +2,7 @@
  * The parsed-component model: what `ComponentParser` produces, and what
  * the cross-file pass, the writers, and the parse cache read.
  */
-import type { TSNode } from "svelte-ast";
+import type { FunctionDeclaration, TSNode, VariableDeclaration } from "svelte-ast";
 import type { SveldDiagnostic } from "./diagnostics";
 import type { ElementNamespace } from "./element-tag-map";
 import type { PARSED_COMPONENT_PROP_IGNORES, PARSED_COMPONENT_TYPE_SCRIPT_METADATA } from "./parsed-component-metadata";
@@ -245,7 +245,11 @@ export interface ComponentParseResult {
 
 export type SyntaxMode = "legacy" | "runes";
 export type ScriptLanguage = "js" | "ts";
-export type ScopeBinding = { kind: "prop" | "local"; publicPropName?: string };
+export type ScopeBinding = {
+  kind: "prop" | "local";
+  publicPropName?: string;
+  declaration?: VariableDeclaration | FunctionDeclaration;
+};
 export type LexicalScope = Map<string, ScopeBinding>;
 export type ComponentPropTypeSource = "typescript" | "jsdoc" | "default" | "inferred" | "unknown";
 export type ComponentPropDefaultValueKind = "literal" | "array" | "object" | "expression" | "function" | "unknown";

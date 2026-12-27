@@ -3,6 +3,7 @@ import { getPropByLocalOrPublic, type ParserContext } from "./context";
 import { recordSveldIgnore } from "./diagnostics";
 import { aliasType, findAdjacentJSDocComment, getCommentTags, parseCommentText, typeTagDescription } from "./jsdoc";
 import { processNodeJSDoc } from "./node-jsdoc";
+import { functionDeclarationInScope, isBoundInNestedScope, variableDeclarationsInScope } from "./scopes";
 import { trackAdditionalTypeDependencyNode } from "./type-resolution";
 
 interface TopLevelDeclaration {
@@ -56,6 +57,7 @@ function buildVariableJsDocTable(ctx: ParserContext): NonNullable<ParserContext[
 }
 
 function variableJsDocEntry(ctx: ParserContext, varName: string) {
+  if (isBoundInNestedScope(ctx, varName)) return undefined;
   ctx.variableInfoCache ??= buildVariableJsDocTable(ctx);
   return ctx.variableInfoCache.get(varName);
 }
@@ -64,6 +66,8 @@ export function findVariableTypeAndDescription(
   ctx: ParserContext,
   varName: string,
 ): { type: string; description?: string; internal?: boolean } | null {
+  if (isBoundInNestedScope(ctx, varName)) return null;
+
   const prop = getPropByLocalOrPublic(ctx, varName);
   if (prop?.type) return { type: prop.type, description: prop.description, internal: prop.internal };
 
@@ -96,12 +100,12 @@ export function findVariableJsDoc(ctx: ParserContext, varName: string): { descri
 }
 
 export function resolveLocalVarJSDoc(ctx: ParserContext, name: string) {
-  for (const decl of ctx.vars) {
+  for (const decl of variableDeclarationsInScope(ctx, name)) {
     if (decl.declarations.some((declarator) => declarator.id.type === "Identifier" && declarator.id.name === name)) {
       return declarationJSDoc(ctx, decl);
     }
   }
-  const funcDecl = ctx.funcDecls.get(name);
+  const funcDecl = functionDeclarationInScope(ctx, name);
   return funcDecl && declarationJSDoc(ctx, funcDecl);
 }
 
