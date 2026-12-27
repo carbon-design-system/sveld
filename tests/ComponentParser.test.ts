@@ -484,6 +484,18 @@ describe("ComponentParser", () => {
     expect(result.contexts?.[0].key).toBe("1");
   });
 
+  test("an import inside `declare module` binds nothing in the component", () => {
+    const { pending } = new ComponentParser().parse(
+      `<script lang="ts">
+        import { setContext } from "svelte";
+        declare module "x" { import { KEY } from "./keys"; }
+        setContext(KEY, { a: 1 });
+      </script>`,
+      diagnostics,
+    );
+    expect(pending?.pendingContextKeyCandidates).toBeUndefined();
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
