@@ -17,7 +17,8 @@ export interface JsonOptions {
   outFile?: string;
   /**
    * Emit one `<ComponentName>.api.json` file per component into this
-   * directory instead of the single combined `outFile`.
+   * directory instead of the single combined `outFile`, plus an
+   * `exports.json` with the entry exports when `documentExports` is on.
    */
   outDir?: string;
   /**
@@ -62,16 +63,18 @@ function stripSourceRanges(value: unknown): unknown {
 }
 
 async function writeJsonComponents(components: ComponentDocs, options: WriteJsonOptions, outDir: string) {
-  const output = buildJsonDocument(components, { inputDir: options.inputDir, source: options.source }).components;
+  const { components: output, total: _total, ...entry } = buildJsonDocument(components, options);
   const writer = new Writer();
+  const write = async (name: string, content: unknown) => {
+    const outFile = path.resolve(path.join(outDir, name));
+    const wasWritten = await writer.write(outFile, formatJsonOutput(content));
+    info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`);
+  };
 
-  await Promise.all(
-    output.map(async (component) => {
-      const outFile = path.resolve(path.join(outDir, `${component.moduleName}.api.json`));
-      const wasWritten = await writer.write(outFile, formatJsonOutput(component));
-      info(`${wasWritten ? "created" : "unchanged"} "${outFile}".`);
-    }),
-  );
+  await Promise.all([
+    ...output.map((component) => write(`${component.moduleName}.api.json`, component)),
+    ...(entry.exports ? [write("exports.json", entry)] : []),
+  ]);
 }
 
 // Shared by the file writer, the CLI's `--stdout` mode, and `sveld()`'s

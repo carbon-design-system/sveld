@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { version as svelteVersion } from "svelte/package.json";
 import { name as packageName, version as packageVersion } from "../package.json";
 import { setQuiet } from "../src/logger";
+import type { EntryExports } from "../src/parse-entry-exports";
 import type { ComponentDocApi, ComponentDocs } from "../src/plugin";
 import writeJson, { renderJsonDocument } from "../src/writer/writer-json";
 import { mockComponentDocApi } from "./test-brands";
@@ -155,6 +156,18 @@ describe("writeJson (outDir mode, one file per component)", () => {
     expect(JSON.parse(readFileSync(path.join(dir, "Zeta.api.json"), "utf-8")).moduleName).toBe("Zeta");
     expect(JSON.parse(readFileSync(path.join(dir, "Alpha.api.json"), "utf-8")).moduleName).toBe("Alpha");
     expect(warnSpy).not.toHaveBeenCalled();
+    expect(existsSync(path.join(dir, "exports.json"))).toBe(false);
+  });
+
+  test("writes the entry exports to exports.json", async () => {
+    const components: ComponentDocs = new Map([["Alpha", mockComponentDocApi("Alpha", "Alpha.svelte")]]);
+    const entryExports: EntryExports = [{ name: "VERSION", kind: "const", isTypeOnly: false }];
+
+    await writeJson(components, { inputDir: "src", outFile: "COMPONENT_API.json", outDir: dir, entryExports });
+
+    const written = JSON.parse(readFileSync(path.join(dir, "exports.json"), "utf-8"));
+    expect(written).toMatchObject({ schemaVersion: 1, totalExports: 1, exports: entryExports });
+    expect(written).not.toHaveProperty("components");
   });
 });
 

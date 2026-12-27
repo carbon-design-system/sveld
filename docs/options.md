@@ -111,7 +111,7 @@ sveld({
 | Key       | Type      | Default                | Description                                                                                                               |
 | :-------- | :-------- | :--------------------- | :------------------------------------------------------------------------------------------------------------------------ |
 | `outFile` | `string`  | `"COMPONENT_API.json"` | Path of the combined document, relative to the project root. Ignored when `outDir` is set.                                |
-| `outDir`  | `string`  |                        | Write one `<Name>.api.json` per component into this directory instead.                                                    |
+| `outDir`  | `string`  |                        | Write one `<Name>.api.json` per component into this directory instead, plus an `exports.json` with the [entry exports](output.md#entry-exports) when `documentExports` is on.                                                    |
 | `source`  | `boolean` | `true`                 | Set `false` to omit every `source`/`componentCommentSource` range, which shrinks the file noticeably for large libraries. |
 
 `source: false` doesn't affect entry exports' `source` field, which is the declaring module's path.

@@ -356,7 +356,7 @@ The `svelte` condition lets bundlers that understand it resolve straight to sour
 
 ## JSON output
 
-`json: true` writes `COMPONENT_API.json` to the project root (`jsonOptions.outFile` changes the path, `jsonOptions.outDir` writes one `<Name>.api.json` per component instead). `sveld --json --stdout` prints it instead.
+`json: true` writes `COMPONENT_API.json` to the project root (`jsonOptions.outFile` changes the path, `jsonOptions.outDir` writes one `<Name>.api.json` per component instead, and the entry exports to `exports.json`). `sveld --json --stdout` prints it instead.
 
 ### Schema
 
