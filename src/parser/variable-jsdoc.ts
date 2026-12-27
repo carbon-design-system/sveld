@@ -1,14 +1,8 @@
-import type { Program } from "svelte-ast";
+import type { FunctionDeclaration, Program, VariableDeclaration } from "svelte-ast";
 import { getPropByLocalOrPublic, type ParserContext } from "./context";
 import { recordSveldIgnore } from "./diagnostics";
-import {
-  aliasType,
-  findAdjacentJSDocComment,
-  getCommentTags,
-  parseCommentText,
-  processNodeJSDoc,
-  typeTagDescription,
-} from "./jsdoc";
+import { aliasType, findAdjacentJSDocComment, getCommentTags, parseCommentText, typeTagDescription } from "./jsdoc";
+import { processNodeJSDoc } from "./node-jsdoc";
 import { trackAdditionalTypeDependencyNode } from "./type-resolution";
 
 interface TopLevelDeclaration {
@@ -113,7 +107,7 @@ export function resolveLocalVarJSDoc(ctx: ParserContext, name: string) {
 
 // When exported, the JSDoc sits on the `export` statement instead of
 // the declaration.
-function declarationJSDoc(ctx: ParserContext, declaration: object) {
+function declarationJSDoc(ctx: ParserContext, declaration: VariableDeclaration | FunctionDeclaration) {
   const own = processNodeJSDoc(ctx, declaration);
   if (own) return own;
   for (const script of [ctx.parsed?.instance, ctx.parsed?.module]) {

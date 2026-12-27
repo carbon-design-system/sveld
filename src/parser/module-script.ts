@@ -18,7 +18,7 @@ import {
   resolveExportDeclaratorTypeAndDocs,
   resolveExportSpecifier,
 } from "./exports";
-import { processNodeJSDoc } from "./jsdoc";
+import { processNodeJSDoc } from "./node-jsdoc";
 import { literalType } from "./props";
 import { sourceRangeFromNode } from "./source-position";
 import { readFunctionDeclarationParts, trackAdditionalTypeDependencyNode } from "./type-resolution";

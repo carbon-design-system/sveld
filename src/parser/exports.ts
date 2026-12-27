@@ -20,7 +20,7 @@ import type {
 import type { ComponentPropDefaultValue, ProcessedInitializer } from "../model";
 import type { ParserContext } from "./context";
 import { recordDiagnostic, recordPropSveldIgnore } from "./diagnostics";
-import { processNodeJSDoc } from "./jsdoc";
+import { processNodeJSDoc } from "./node-jsdoc";
 import { propJsDocFields, resolvePropTypeAndDocs, withExplicitDefault } from "./prop-shared";
 import {
   addProp,

@@ -1011,7 +1011,7 @@ class CommentBlockReader {
           if (this.event) this.event.type = type;
           break;
         case "param":
-          this.callback?.params.push({ name, type, optional: optional || false });
+          this.callback?.params.push({ name, type: type || "any", optional: optional || false });
           break;
         case "returns":
         case "return":

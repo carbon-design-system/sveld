@@ -1,3 +1,4 @@
+import type { Node } from "svelte-ast";
 import { isObject } from "../ast-guards";
 import type {
   ComponentPropBinding,
@@ -120,7 +121,7 @@ function commentTagsOf(commentValue: string) {
 
 export function extractJsDocReturnType(commentValue: string): string | undefined {
   const { returns } = commentTagsOf(commentValue);
-  return returns ? aliasType(returns.type) : undefined;
+  return returns && (aliasType(returns.type) || undefined);
 }
 
 export function extractJsDocType(commentValue: string): string | undefined {
@@ -299,10 +300,9 @@ const COMPONENT_LEVEL_TAGS = new Set([
   "cssproperty",
 ]);
 
-export function processNodeJSDoc(
-  ctx: ParserContext,
-  node: { leadingComments?: unknown[]; start?: number } | null | undefined,
-) {
+// A `@param` with no `{type}` keeps the type `""`, for a caller that has
+// its own fallback.
+export function readNodeJSDoc(ctx: ParserContext, node: Node | null | undefined): NodeJsDoc | undefined {
   const comment = findAdjacentJSDocComment(ctx, node?.leadingComments, node?.start);
   return comment && processJSDocComment(ctx, comment);
 }
@@ -404,7 +404,7 @@ function processJSDocComment(ctx: ParserContext, jsdocComment: LeadingJSDocComme
   return {
     type: tags.type ? aliasType(tags.type.type) : undefined,
     params,
-    returnType: tags.returns ? aliasType(tags.returns.type) : undefined,
+    returnType: tags.returns && (aliasType(tags.returns.type) || undefined),
     description: describe(descriptionTags),
     binding: tags.binding,
     deprecated: tags.deprecated,

@@ -9,7 +9,8 @@ import type {
 } from "svelte-ast";
 import type { ComponentClassMember, ComponentPropParam } from "../model";
 import type { ParserContext } from "./context";
-import { processNodeJSDoc } from "./jsdoc";
+import { readNodeJSDoc } from "./jsdoc";
+import { processNodeJSDoc } from "./node-jsdoc";
 import { literalType } from "./props";
 import {
   getTypeAnnotationText,
@@ -68,7 +69,7 @@ function readMethodSignature(
     const doc = jsdocParams.get(name);
     return {
       name: rest ? `...${name}` : name,
-      type: type ?? doc?.type ?? defaultValueType(fn.params[index]) ?? (rest ? "any[]" : "any"),
+      type: type ?? (doc?.type || (defaultValueType(fn.params[index]) ?? (rest ? "any[]" : "any"))),
       ...(doc?.description ? { description: doc.description } : {}),
       ...(!rest && (optional || doc?.optional) ? { optional: true } : {}),
     };
@@ -118,7 +119,7 @@ export function readClassDeclaration(
     if (isHidden(member.accessibility)) continue;
     const name = memberName(member);
     if (name === undefined) continue;
-    const jsdoc = processNodeJSDoc(ctx, member);
+    const jsdoc = readNodeJSDoc(ctx, member);
     if (jsdoc?.internal) continue;
 
     const key = `${member.static ? "static " : ""}${name}`;

@@ -527,6 +527,49 @@ describe("ComponentParser", () => {
     expect(parseTypedef("Foo")).toHaveLength(1);
   });
 
+  describe("`@param` and `@returns` without a type", () => {
+    const jsdoc = "/** Gets.\n * @param id - The id\n * @param rest - The rest\n * @returns The item */";
+
+    test("fall back to `any`, or to the inferred return type", () => {
+      const result = parse(`<script>
+        import { setContext } from "svelte";
+        ${jsdoc}
+        export function get(id, ...rest) { return find(id); }
+        setContext("k", { ${jsdoc} get(id = 1, ...rest) { return "a"; } });
+        /**
+         * @callback Pick
+         * @param id - The id
+         * @returns {string}
+         */
+      </script>`);
+      expect(result.props[0].type).toBe("(id: any, ...rest: any[]) => any");
+      expect(result.contexts?.[0].properties[0].type).toBe("(id?: any, ...rest: any[]) => string");
+      expect(result.typedefs[0].type).toBe("(id: any) => string");
+      expect(result.diagnostics ?? []).toEqual([]);
+    });
+
+    test("take the TypeScript annotations", () => {
+      const result = parse(`<script module lang="ts">
+        export class Store { ${jsdoc} get(id = 1, ...rest: string[]) { return find(id); } }
+      </script>
+      <script lang="ts">
+        import { setContext } from "svelte";
+        ${jsdoc}
+        export function get(id?: string, ...rest: number[]): boolean { return true; }
+        setContext("k", { ${jsdoc} get(id: string, ...rest: number[]): boolean { return true; } });
+      </script>`);
+      expect(result.props[0].params).toMatchObject([
+        { name: "id", type: "string", optional: true },
+        { name: "...rest", type: "number[]" },
+      ]);
+      expect(result.contexts?.[0].properties[0].type).toBe("(id: string, ...rest: number[]) => boolean");
+      expect(result.moduleExports[0].members?.[0].params).toMatchObject([
+        { name: "id", type: "number", optional: true },
+        { name: "...rest", type: "string[]" },
+      ]);
+    });
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
