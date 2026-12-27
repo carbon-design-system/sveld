@@ -245,8 +245,7 @@ export interface ComponentParseResult {
 
 export type SyntaxMode = "legacy" | "runes";
 export type ScriptLanguage = "js" | "ts";
-export type ScopeBindingKind = "prop" | "local";
-export type ScopeBinding = { kind: ScopeBindingKind; publicPropName?: string };
+export type ScopeBinding = { kind: "prop" | "local"; publicPropName?: string };
 export type LexicalScope = Map<string, ScopeBinding>;
 export type ComponentPropTypeSource = "typescript" | "jsdoc" | "default" | "inferred" | "unknown";
 export type ComponentPropDefaultValueKind = "literal" | "array" | "object" | "expression" | "function" | "unknown";
@@ -494,7 +493,7 @@ export type SlotProps = Record<string, SlotPropValue>;
  * per slot).
  */
 export type InternalComponentSlot = Omit<ComponentSlot, "slot_props"> & {
-  slot_props?: string | SlotProps;
+  slot_props: string | SlotProps;
   /**
    * True when a `{...spread}` in the slot's props object couldn't be
    * resolved; folded into `slot_props` text as `& Record<string, any>`

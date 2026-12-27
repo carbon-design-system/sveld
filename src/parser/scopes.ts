@@ -14,7 +14,7 @@ import type {
 } from "svelte-ast";
 import { extractIdentifiers } from "svelte-ast/walk";
 import { getPropertyName, isCallExpressionNamed, isIdentifier, isMemberExpression } from "../ast-guards";
-import type { LexicalScope, ScopeBinding, ScopeBindingKind } from "../model";
+import type { LexicalScope, ScopeBinding } from "../model";
 import type { ParserContext } from "./context";
 
 function declareScopeBinding(scope: LexicalScope, name: string, binding: ScopeBinding) {
@@ -60,12 +60,7 @@ export function collectPatternIdentifiers(
   return names;
 }
 
-export function markReactivePropsFromMutationTarget(
-  ctx: ParserContext,
-  target: Pattern | Expression | null | undefined,
-) {
-  if (!target || typeof target !== "object" || !("type" in target)) return;
-
+export function markReactivePropsFromMutationTarget(ctx: ParserContext, target: Pattern | Expression) {
   // `x = ...` / `x++`: by far the most common target; skip the
   // Set allocation.
   if (target.type === "Identifier") {
@@ -123,38 +118,24 @@ function isFunctionScopeOwner(node: unknown) {
 }
 
 // Only destructured props are `prop`; the rest element is `local`.
-function extractRunesScopeBindings(declarator: VariableDeclarator) {
-  const bindings: Array<{ kind: ScopeBindingKind; name: string; publicPropName?: string }> = [];
+function declareRunesProps(scope: LexicalScope, { id }: VariableDeclarator) {
+  if (id.type === "Identifier") declareLocals(scope, id);
+  if (id.type !== "ObjectPattern") return;
 
-  if (declarator.id.type === "Identifier") {
-    bindings.push({ kind: "local", name: declarator.id.name });
-    return bindings;
-  }
-
-  if (declarator.id.type !== "ObjectPattern") {
-    return bindings;
-  }
-
-  for (const property of declarator.id.properties) {
+  for (const property of id.properties) {
     if (property.type === "RestElement") {
-      if (property.argument.type === "Identifier") {
-        bindings.push({ kind: "local", name: property.argument.name });
-      }
+      if (property.argument.type === "Identifier") declareLocals(scope, property.argument);
       continue;
     }
 
     if (property.computed) continue;
 
-    const propName = getPropertyName(property.key);
-    if (!propName) continue;
+    const publicPropName = getPropertyName(property.key);
+    if (!publicPropName) continue;
 
     const target = property.value.type === "AssignmentPattern" ? property.value.left : property.value;
-    if (target.type !== "Identifier" || !target.name) continue;
-
-    bindings.push({ kind: "prop", name: target.name, publicPropName: propName });
+    if (target.type === "Identifier") declareScopeBinding(scope, target.name, { kind: "prop", publicPropName });
   }
-
-  return bindings;
 }
 
 function declareVariableDeclaration(
@@ -167,13 +148,7 @@ function declareVariableDeclaration(
 
   for (const declarator of declaration.declarations) {
     if (options?.allowRunesProps && isCallExpressionNamed(declarator.init, "$props")) {
-      for (const binding of extractRunesScopeBindings(declarator)) {
-        declareScopeBinding(
-          binding.kind === "prop" ? lexicalScope : varScope,
-          binding.name,
-          binding.kind === "prop" ? { kind: "prop", publicPropName: binding.publicPropName } : { kind: "local" },
-        );
-      }
+      declareRunesProps(lexicalScope, declarator);
       continue;
     }
 
@@ -257,9 +232,11 @@ function declareExportSpecifierProps(ctx: ParserContext, specifiers: ExportSpeci
   }
 }
 
-function collectComponentScopeDeclarations(ctx: ParserContext, instance: AST.Script | undefined) {
+// Only the top-level bindings; nested scopes are built by
+// `enterNestedScopeDeclarationNode` during the caller's walk.
+export function initComponentScope(ctx: ParserContext) {
   const scope = ctx.componentScope;
-  for (const statement of instance?.content.body ?? []) {
+  for (const statement of ctx.parsed?.instance?.content.body ?? []) {
     if (statement.type === "ImportDeclaration") {
       declareLocals(scope, ...statement.specifiers.map((specifier) => specifier.local));
     } else if (statement.type !== "ExportNamedDeclaration") {
@@ -273,15 +250,6 @@ function collectComponentScopeDeclarations(ctx: ParserContext, instance: AST.Scr
       declareScopeBinding(scope, name, { kind: "prop", publicPropName: name });
     }
   }
-}
-
-// Only the top-level bindings; nested scopes are built by
-// `enterNestedScopeDeclarationNode` during the caller's walk.
-export function initComponentScope(ctx: ParserContext) {
-  ctx.componentScope.clear();
-  ctx.activeScopes.length = 0;
-
-  collectComponentScopeDeclarations(ctx, ctx.parsed?.instance);
 }
 
 /**

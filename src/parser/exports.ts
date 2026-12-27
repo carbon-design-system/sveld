@@ -206,7 +206,6 @@ export function exportJSDoc(
 export interface ExportDeclarator {
   prop_name: string;
   kind: "let" | "const" | "function";
-  isFunctionDeclaration: boolean;
   value: string | undefined;
   typeSeed: string | undefined;
   explicitType: string | undefined;
@@ -245,7 +244,6 @@ export function collectExportDeclarators(
     declarators.push({
       prop_name: specifier?.exportedName ?? declaration.id.name,
       kind: "function",
-      isFunctionDeclaration: true,
       value: undefined,
       typeSeed: accessorSignature?.hasAnnotations ? undefined : inferFunctionValueType(ctx, declaration),
       explicitType: accessorSignature?.hasAnnotations ? accessorSignature.signature : undefined,
@@ -273,7 +271,6 @@ export function collectExportDeclarators(
         declarators.push({
           prop_name: specifier?.exportedName ?? localPropName,
           kind,
-          isFunctionDeclaration: false,
           value: undefined,
           typeSeed: undefined,
           explicitType: undefined,
@@ -310,7 +307,6 @@ export function collectExportDeclarators(
     declarators.push({
       prop_name: declaratorPropName,
       kind,
-      isFunctionDeclaration: false,
       value,
       typeSeed,
       explicitType: declaredType(ctx, id),
@@ -354,7 +350,7 @@ export function resolveExportDeclaratorTypeAndDocs(
     resolvedParams: resolvedJSDoc?.resolvedParams,
     resolvedReturnType: resolvedJSDoc?.resolvedReturnType,
     initializerIsFunction: declarator.initializerIsFunction,
-    isFunctionDeclaration: declarator.isFunctionDeclaration,
+    isFunctionDeclaration: declarator.kind === "function",
     typedefs: ctx.typedefs,
   });
 }
@@ -409,7 +405,7 @@ function addInstanceDeclarationExports(
       returnType,
       typeParameters,
       isFunction,
-      isFunctionDeclaration: declarator.isFunctionDeclaration,
+      isFunctionDeclaration: kind === "function",
       isRequired: declarator.isRequired,
       constant: kind === "const",
       reactive: ctx.reactive_vars.has(prop_name),

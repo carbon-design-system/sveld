@@ -187,7 +187,7 @@ export function addSlot(
     source,
   }: {
     slot_name?: string;
-    slot_props?: string | SlotProps;
+    slot_props: string | SlotProps;
     slot_props_unresolved_spread?: boolean;
     slot_fallback?: string;
     slot_description?: string;
@@ -205,7 +205,7 @@ export function addSlot(
     name,
     default: existing?.default ?? name === DEFAULT_SLOT_NAME,
     fallback: slot_fallback || undefined,
-    slot_props: existing?.slot_props ?? (slot_props === "" ? undefined : slot_props),
+    slot_props: existing?.slot_props ?? slot_props,
     slot_props_unresolved_spread: existing?.slot_props_unresolved_spread || slot_props_unresolved_spread,
     description: existing?.description || slot_description?.trim() || undefined,
     deprecated: existing?.deprecated ?? slot_deprecated,

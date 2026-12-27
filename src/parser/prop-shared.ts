@@ -3,25 +3,6 @@ import { isFunctionType } from "../type-text";
 import type { ParserContext } from "./context";
 import { formatParamList } from "./utils";
 
-// Must follow the precedence `resolvePropTypeAndDocs` picks a type in.
-export function resolveTypeSource({
-  hasTypeScriptType,
-  hasJSDocType,
-  inferredType,
-  finalType,
-}: {
-  hasTypeScriptType?: boolean;
-  hasJSDocType?: boolean;
-  inferredType?: string;
-  finalType?: string;
-}): ComponentPropTypeSource {
-  if (hasTypeScriptType) return "typescript";
-  if (hasJSDocType) return "jsdoc";
-  if (inferredType !== undefined) return "default";
-  if (finalType !== undefined) return "inferred";
-  return "unknown";
-}
-
 export interface ResolvePropTypeAndDocsInput {
   /**
    * A legacy `: T` annotation, or the matching `$props()`
@@ -89,16 +70,18 @@ export function resolvePropTypeAndDocs(input: ResolvePropTypeAndDocsInput): Reso
     description = input.typedefs?.get(type)?.description;
   }
 
-  const typeSource = resolveTypeSource({
-    hasTypeScriptType: input.explicitType !== undefined,
-    hasJSDocType:
-      input.jsdocType !== undefined ||
-      input.jsdocParams !== undefined ||
-      input.jsdocReturnType !== undefined ||
-      input.resolvedType !== undefined,
-    inferredType: input.inferredTypeForSource,
-    finalType: type,
-  });
+  // Must follow the precedence `type` is picked in above.
+  let typeSource: ComponentPropTypeSource = "unknown";
+  if (input.explicitType !== undefined) typeSource = "typescript";
+  else if (
+    input.jsdocType !== undefined ||
+    input.jsdocParams !== undefined ||
+    input.jsdocReturnType !== undefined ||
+    input.resolvedType !== undefined
+  ) {
+    typeSource = "jsdoc";
+  } else if (input.inferredTypeForSource !== undefined) typeSource = "default";
+  else if (type !== undefined) typeSource = "inferred";
 
   // A callback-looking declared type makes the prop a function too, even
   // without a function value.

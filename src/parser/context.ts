@@ -121,12 +121,8 @@ export interface ParserContext {
 
   readonly runesPropsDeclarationMetadataByDeclaratorStart: Map<number, RunesPropsDeclarationMetadata>;
   readonly typedRunesPropsDeclarations: RunesPropsDeclarationMetadata[];
-  readonly explicitVariableTypesByName: Map<string, string>;
-  /**
-   * The annotation node behind each {@link
-   * explicitVariableTypesByName} entry.
-   */
-  readonly explicitVariableTypeNodesByName: Map<string, TSNode>;
+  /** A variable's annotation, as text and as the node its imports are read from. */
+  readonly explicitVariableTypesByName: Map<string, { type: string; node: TSNode }>;
   readonly typeImportBindingsByLocalName: Map<string, TypeImportBinding>;
   readonly localTypeDeclarationsByName: Map<string, LocalTypeDeclaration>;
   /**
@@ -219,26 +215,13 @@ export interface ParserContext {
   readonly propIgnoreCodes: Map<string, string[]>;
 }
 
-// invariant: must initialize each new field added to `ParserContext`.
 export function createParserContext(): ParserContext {
   return {
     syntaxMode: "legacy",
-    scriptLanguage: undefined,
-    source: undefined,
-    parsed: undefined,
-    runesOptionOverride: undefined,
-    sourceLocator: undefined,
     parsedJsDocByText: new Map(),
     jsDocBlocksByStart: new Map(),
     functionDocCommentStarts: new Set(),
-    rest_props: undefined,
-    extends: undefined,
-    customElementTag: undefined,
-    customElement: undefined,
-    componentComment: undefined,
-    componentCommentSource: undefined,
     generics: null,
-    scriptGenericsAttribute: undefined,
     diagnosticRecords: [],
     componentFilePath: "",
     props: new Map(),
@@ -256,7 +239,6 @@ export function createParserContext(): ParserContext {
     runesPropsDeclarationMetadataByDeclaratorStart: new Map(),
     typedRunesPropsDeclarations: [],
     explicitVariableTypesByName: new Map(),
-    explicitVariableTypeNodesByName: new Map(),
     typeImportBindingsByLocalName: new Map(),
     localTypeDeclarationsByName: new Map(),
     additionalTypeDependencyNodes: [],

@@ -145,7 +145,7 @@ function addModuleDeclarationExports(
       returnType,
       typeParameters,
       isFunction,
-      isFunctionDeclaration: declarator.isFunctionDeclaration,
+      isFunctionDeclaration: kind === "function",
       isRequired: false,
       constant: kind === "const",
       reactive: false,

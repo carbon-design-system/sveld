@@ -89,7 +89,6 @@ export interface ComponentWalkResult {
   dispatcherTypeArgument: TSNode | undefined;
   /** Locals bound to `$host()`. */
   hostLocalNames: Set<string>;
-  hostDispatchedEventNames: Set<string>;
   hostDispatches: HostDispatch[];
   /** Source ranges resolve lazily: most calls aren't dispatches. */
   callees: NamedCall[];
@@ -158,7 +157,6 @@ function enterCallExpression(
   ) {
     const hostDispatch = parseHostDispatchEventCall(ctx, callExpr);
     if (hostDispatch) {
-      walk.hostDispatchedEventNames.add(hostDispatch.name);
       walk.hostDispatches.push(hostDispatch);
     }
   }
@@ -346,7 +344,6 @@ export function walkComponent(ctx: ParserContext): ComponentWalkResult {
     dispatcherDeclaratorNode: undefined,
     dispatcherTypeArgument: undefined,
     hostLocalNames: new Set(),
-    hostDispatchedEventNames: new Set(),
     hostDispatches: [],
     callees: [],
     callsWithArguments: [],

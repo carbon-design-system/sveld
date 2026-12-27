@@ -46,10 +46,6 @@ const CONSTRAINED_TYPE_PARAMETER_REGEX = /^([\w$]+)\s+extends\s/;
 
 const EMPTY_OBJECT_TYPE_REGEX = /^\{\s*\}$/;
 
-function mapToArray<T>(map: Map<string, T> | Map<string | null, T>) {
-  return Array.from(map.values());
-}
-
 /** What a dispatcher call's event-name argument can evaluate to. */
 interface DispatchEventNames {
   /**
@@ -101,7 +97,7 @@ interface DispatchedEventNames {
 // event. Returns the names actually dispatched.
 function resolveDispatchedEvents(ctx: ParserContext, walk: ComponentWalkResult): DispatchedEventNames {
   const { dispatcherName, callees } = walk;
-  const actuallyDispatchedEvents = new Set<string>(walk.hostDispatchedEventNames);
+  const actuallyDispatchedEvents = new Set(walk.hostDispatches.map(({ name }) => name));
   // Dispatches whose name isn't a plain string: templates, and values sveld
   // can't read.
   const namePatterns: RegExp[] = [];
@@ -199,7 +195,7 @@ function buildProps(ctx: ParserContext): ComponentProp[] {
 
   // A snippet prop is emitted from its slot, unless its render call took
   // positional arguments and left no slot to stand in for it.
-  return mapToArray(ctx.props)
+  return Array.from(ctx.props.values())
     .filter(
       (prop) =>
         !(snippetPropNames.has(prop.name) && ctx.slots.has(prop.name === "children" ? DEFAULT_SLOT_NAME : prop.name)),
@@ -218,16 +214,13 @@ function buildProps(ctx: ParserContext): ComponentProp[] {
 }
 
 function buildSlots(ctx: ParserContext): ComponentSlot[] {
-  return mapToArray(ctx.slots)
+  return Array.from(ctx.slots.values())
     .map((slot) => {
       const { slot_props_unresolved_spread, ...publicSlot } = slot;
       const { slot_props } = slot;
 
       // JSDoc `@slot`/`@snippet` tags are already TS type text; template parsing
       // yields a SlotProps map.
-      if (!slot_props) {
-        return { ...publicSlot, slot_props };
-      }
       if (typeof slot_props === "string") {
         return {
           ...publicSlot,
@@ -299,7 +292,7 @@ function resolveGenerics(ctx: ParserContext, props: ComponentProp[], slots: Comp
 }
 
 function serializeEvents(ctx: ParserContext): SerializedComponentEvent[] {
-  return mapToArray(ctx.events)
+  return Array.from(ctx.events.values())
     .map((event): SerializedComponentEvent =>
       event.type === "forwarded" ? { ...event, element: event.element.name } : event,
     )
@@ -639,18 +632,16 @@ export function finalizeComponent(ctx: ParserContext, walk: ComponentWalkResult)
 
   const props = buildProps(ctx);
 
-  ctx.activeScopes.length = 0;
-
   const slots = buildSlots(ctx);
 
   resolveGenerics(ctx, props, slots);
   const tagTypes = tagTypeParameters(ctx, props);
   typeFromTagTypeParameters(ctx, props, tagTypes);
 
-  const moduleExports = mapToArray(ctx.moduleExports);
+  const moduleExports = Array.from(ctx.moduleExports.values());
   const events = serializeEvents(ctx);
-  const typedefs = mapToArray(ctx.typedefs);
-  const contexts = mapToArray(ctx.contexts);
+  const typedefs = Array.from(ctx.typedefs.values());
+  const contexts = Array.from(ctx.contexts.values());
 
   recordUnknownPropTypes(ctx, props);
   recordBindThisTypeMismatches(ctx, props, tagTypes);
