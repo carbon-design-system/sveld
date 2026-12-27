@@ -47,7 +47,7 @@ async function writeMarkdownComponents(components: ComponentDocs, options: Write
   const writer = new Writer();
 
   const indexDocument = createMarkdownDocument(components, options);
-  renderComponentIndexToMarkdown(indexDocument, document.components, options.entryExports);
+  renderComponentIndexToMarkdown(indexDocument, document.components, document.exports);
   const indexFile = resolve(join(outDir, "README.md"));
   const wroteIndex = await writer.write(indexFile, indexDocument.end());
   info(`${wroteIndex ? "created" : "unchanged"} "${indexFile}".`);
