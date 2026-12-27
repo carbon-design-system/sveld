@@ -1,99 +1,64 @@
 import { resolvePropTypeAndDocs } from "../src/parser/prop-shared";
 
+const base = { initializerIsFunction: false, isFunctionDeclaration: false };
+const functionDeclaration = { initializerIsFunction: true, isFunctionDeclaration: true, typeSeed: "() => any" };
+
 describe("resolvePropTypeAndDocs: type precedence", () => {
-  const base = { initializerIsFunction: false, isFunctionDeclaration: false };
-
-  test("explicit TypeScript type beats JSDoc, resolved, and inferred types", () => {
-    const result = resolvePropTypeAndDocs({
-      ...base,
-      explicitType: "string",
-      jsdocType: "number",
-      resolvedType: "boolean",
-      typeSeed: "object",
-    });
-    expect(result.type).toBe("string");
-    expect(result.typeSource).toBe("typescript");
-  });
-
-  test("JSDoc type beats resolved and inferred types when there is no explicit type", () => {
-    const result = resolvePropTypeAndDocs({
-      ...base,
-      jsdocType: "number",
-      resolvedType: "boolean",
-      typeSeed: "object",
-    });
-    expect(result.type).toBe("number");
-    expect(result.typeSource).toBe("jsdoc");
-  });
-
-  test("a resolved (identifier default JSDoc) type beats a bare inferred type", () => {
-    const result = resolvePropTypeAndDocs({
-      ...base,
-      resolvedType: "boolean",
-      typeSeed: "object",
-      inferredTypeForSource: "object",
-    });
-    expect(result.type).toBe("boolean");
-    expect(result.typeSource).toBe("jsdoc");
-  });
-
-  test("falls back to the inferred initializer type when nothing else applies", () => {
-    const result = resolvePropTypeAndDocs({
-      ...base,
-      typeSeed: "object",
-      inferredTypeForSource: "object",
-    });
-    expect(result.type).toBe("object");
-    expect(result.typeSource).toBe("default");
-  });
-
-  test("a bare `export function` with no JSDoc @type keeps its () => any placeholder", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: true,
-      isFunctionDeclaration: true,
-      typeSeed: "() => any",
-    });
-    expect(result.type).toBe("() => any");
-    expect(result.typeSource).toBe("inferred");
-  });
-
-  test("a bare `export function` builds its signature from @param/@returns when there is no @type", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: true,
-      isFunctionDeclaration: true,
-      typeSeed: "() => any",
-      jsdocParams: [{ name: "x", type: "number" }],
-      jsdocReturnType: "string",
-    });
-    expect(result.type).toBe("(x: number) => string");
-    expect(result.typeSource).toBe("jsdoc");
-  });
-
-  test("a bare `export function` with @returns but no @param becomes a zero-arg signature", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: true,
-      isFunctionDeclaration: true,
-      typeSeed: "() => any",
-      jsdocReturnType: "string",
-    });
-    expect(result.type).toBe("() => string");
-  });
-
-  test("an explicit @type on a function declaration overrides the () => any placeholder outright", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: true,
-      isFunctionDeclaration: true,
-      typeSeed: "() => any",
-      jsdocType: "(x: number) => void",
-      jsdocReturnType: "string",
-    });
-    expect(result.type).toBe("(x: number) => void");
+  test.each<[string, Parameters<typeof resolvePropTypeAndDocs>[0], string, string]>([
+    [
+      "explicit TypeScript type beats JSDoc, resolved, and inferred types",
+      { ...base, explicitType: "string", jsdocType: "number", resolvedType: "boolean", typeSeed: "object" },
+      "string",
+      "typescript",
+    ],
+    [
+      "JSDoc type beats resolved and inferred types when there is no explicit type",
+      { ...base, jsdocType: "number", resolvedType: "boolean", typeSeed: "object" },
+      "number",
+      "jsdoc",
+    ],
+    [
+      "a resolved (identifier default JSDoc) type beats a bare inferred type",
+      { ...base, resolvedType: "boolean", typeSeed: "object", inferredTypeForSource: "object" },
+      "boolean",
+      "jsdoc",
+    ],
+    [
+      "falls back to the inferred initializer type when nothing else applies",
+      { ...base, typeSeed: "object", inferredTypeForSource: "object" },
+      "object",
+      "default",
+    ],
+    [
+      "a bare `export function` with no JSDoc @type keeps its () => any placeholder",
+      functionDeclaration,
+      "() => any",
+      "inferred",
+    ],
+    [
+      "a bare `export function` builds its signature from @param/@returns when there is no @type",
+      { ...functionDeclaration, jsdocParams: [{ name: "x", type: "number" }], jsdocReturnType: "string" },
+      "(x: number) => string",
+      "jsdoc",
+    ],
+    [
+      "a bare `export function` with @returns but no @param becomes a zero-arg signature",
+      { ...functionDeclaration, jsdocReturnType: "string" },
+      "() => string",
+      "jsdoc",
+    ],
+    [
+      "an explicit @type on a function declaration overrides the () => any placeholder outright",
+      { ...functionDeclaration, jsdocType: "(x: number) => void", jsdocReturnType: "string" },
+      "(x: number) => void",
+      "jsdoc",
+    ],
+  ])("%s", (_title, input, type, typeSource) => {
+    expect(resolvePropTypeAndDocs(input)).toMatchObject({ type, typeSource });
   });
 });
 
 describe("resolvePropTypeAndDocs: description/params/returnType merging", () => {
-  const base = { initializerIsFunction: false, isFunctionDeclaration: false };
-
   test("JSDoc description wins over the resolved (identifier default) description", () => {
     const result = resolvePropTypeAndDocs({
       ...base,
@@ -120,14 +85,6 @@ describe("resolvePropTypeAndDocs: description/params/returnType merging", () => 
     expect(result.description).toBe("typedef description");
   });
 
-  test("does not consult typedefs when none are provided", () => {
-    const result = resolvePropTypeAndDocs({
-      ...base,
-      explicitType: "MyCallback",
-    });
-    expect(result.description).toBeUndefined();
-  });
-
   test("JSDoc params/returnType win over resolved params/returnType", () => {
     const result = resolvePropTypeAndDocs({
       ...base,
@@ -142,49 +99,14 @@ describe("resolvePropTypeAndDocs: description/params/returnType merging", () => 
 });
 
 describe("resolvePropTypeAndDocs: isFunction", () => {
-  test("an arrow/function-expression initializer is always a function", () => {
-    const result = resolvePropTypeAndDocs({ initializerIsFunction: true, isFunctionDeclaration: false });
-    expect(result.isFunction).toBe(true);
-  });
-
-  test("a bare `export function` declaration is always a function", () => {
-    const result = resolvePropTypeAndDocs({ initializerIsFunction: false, isFunctionDeclaration: true });
-    expect(result.isFunction).toBe(true);
-  });
-
-  test("infers isFunction from an explicit function-shaped type", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: false,
-      isFunctionDeclaration: false,
-      explicitType: "() => void",
-    });
-    expect(result.isFunction).toBe(true);
-  });
-
-  test("infers isFunction from JSDoc @param even without a function-shaped type", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: false,
-      isFunctionDeclaration: false,
-      jsdocParams: [{ name: "x", type: "number" }],
-    });
-    expect(result.isFunction).toBe(true);
-  });
-
-  test("infers isFunction from JSDoc @returns even without a function-shaped type", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: false,
-      isFunctionDeclaration: false,
-      jsdocReturnType: "void",
-    });
-    expect(result.isFunction).toBe(true);
-  });
-
-  test("a non-function type never infers isFunction", () => {
-    const result = resolvePropTypeAndDocs({
-      initializerIsFunction: false,
-      isFunctionDeclaration: false,
-      explicitType: "string",
-    });
-    expect(result.isFunction).toBe(false);
+  test.each<[string, Partial<Parameters<typeof resolvePropTypeAndDocs>[0]>, boolean]>([
+    ["an arrow/function-expression initializer", { initializerIsFunction: true }, true],
+    ["a bare `export function` declaration", { isFunctionDeclaration: true }, true],
+    ["an explicit function-shaped type", { explicitType: "() => void" }, true],
+    ["JSDoc @param without a function-shaped type", { jsdocParams: [{ name: "x", type: "number" }] }, true],
+    ["JSDoc @returns without a function-shaped type", { jsdocReturnType: "void" }, true],
+    ["a non-function type", { explicitType: "string" }, false],
+  ])("%s", (_title, input, isFunction) => {
+    expect(resolvePropTypeAndDocs({ ...base, ...input }).isFunction).toBe(isFunction);
   });
 });

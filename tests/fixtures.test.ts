@@ -7,17 +7,16 @@ import { buildComponentApiDocument } from "../src/writer/document-model";
 import { writeTsDefinition } from "../src/writer/writer-ts-definitions";
 
 const folder = path.join(process.cwd(), "tests", "fixtures");
-const fixtures_map = new Map<string, string>();
+const fixtures: Array<[filePath: string, source: string]> = [];
 
 for await (const file of new Glob("**/input.svelte").scan(folder)) {
   const source = await Bun.file(path.join(folder, file)).text();
   // Normalize path separators for cross-platform compatibility.
   const normalizedFile = file.replace(/\\/g, "/");
-  fixtures_map.set(normalizedFile, source);
+  fixtures.push([normalizedFile, source]);
 }
 
 const parser = new ComponentParser();
-const files = Array.from(fixtures_map.keys());
 
 /**
  * Fixtures whose `output.json` keeps source ranges, together covering every
@@ -85,11 +84,7 @@ const expectMatchesFixtureFile = async (outputPath: string, actual: string) => {
 };
 
 describe("fixtures (JSON)", async () => {
-  test.each(files)("%p", async (filePath) => {
-    const source = fixtures_map.get(filePath);
-    if (!source) {
-      throw new Error(`Source not found for: ${filePath}`);
-    }
+  test.each(fixtures)("%p", async (filePath, source) => {
     const { dir, parsed_component } = getMetadata({ filePath, source });
     const api = SOURCE_RANGE_FIXTURES.has(dir) ? parsed_component : stripSourceRanges(parsed_component);
     const api_json = `${JSON.stringify(api, null, 2)}\n`;
@@ -99,11 +94,7 @@ describe("fixtures (JSON)", async () => {
 });
 
 describe("fixtures (TypeScript)", async () => {
-  test.each(files)("%p", async (filePath) => {
-    const source = fixtures_map.get(filePath);
-    if (!source) {
-      throw new Error(`Source not found for: ${filePath}`);
-    }
+  test.each(fixtures)("%p", async (filePath, source) => {
     const { dir, metadata, parsed_component } = getMetadata({ filePath, source });
     // As a build writes it: `@internal`/`@ignore` items left out.
     const [component] = buildComponentApiDocument(

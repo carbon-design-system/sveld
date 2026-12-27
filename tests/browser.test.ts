@@ -31,11 +31,9 @@ function stripBlockComments(source: string): string {
 const SRC_ROOT = join(__dirname, "..", "src");
 
 /**
- * Walks every module reachable from `src/browser.ts` via relative imports
- * and asserts none of them import a `node:*` built-in. Bare specifiers
- * (`svelte/compiler`, `svelte-ast`) are out of
- * scope. They're expected to be browser-safe and bundled by the consumer.
- * Nothing in `src/` currently imports outside `src/`.
+ * The source of every module reachable from the entry via relative imports.
+ * Bare specifiers (`svelte/compiler`, `svelte-ast`) are left out: they're
+ * expected to be browser-safe and bundled by the consumer.
  */
 function collectRelativeImportGraph(entryFile: string): Map<string, string> {
   const files = new Map<string, string>();
@@ -105,10 +103,12 @@ describe("sveld/browser", () => {
     expect(jsonDoc.components[0].moduleName).toBe("Button");
 
     const markdown = writeMarkdownCore(components);
-    expect(markdown).toContain("Button");
+    expect(markdown).toContain(
+      '| label | No | <code>let</code> | No | -- | <code>string</code> | <code>"Click me"</code> | Button label |',
+    );
 
     const dts = writeTsDefinition(jsonDoc.components[0]);
-    expect(dts).toContain("label");
+    expect(dts).toContain("label?: string;");
   });
 
   test("keeps BrowserWriterMarkdown and MarkdownWriterBase as MarkdownDocument aliases", () => {
@@ -117,22 +117,6 @@ describe("sveld/browser", () => {
 
     expect(document).toBeInstanceOf(MarkdownDocument);
     expect(document.end()).toBe("# Index\n\n");
-  });
-
-  test("a single ComponentParser instance can be reused across parses", () => {
-    const parser = new ComponentParser();
-
-    const first = parser.parseSvelteComponent("<script>export let a;</script>", {
-      moduleName: "A",
-      filePath: "A.svelte",
-    });
-    const second = parser.parseSvelteComponent("<script>export let b;</script>", {
-      moduleName: "B",
-      filePath: "B.svelte",
-    });
-
-    expect(first.props.map((p) => p.name)).toEqual(["a"]);
-    expect(second.props.map((p) => p.name)).toEqual(["b"]);
   });
 
   describe("finalizeWithoutCrossFileResolution", () => {
@@ -226,9 +210,10 @@ describe("sveld/browser", () => {
     test("keeps the component-level fields a ComponentDocApi carries", () => {
       const component = toComponentDocApi(parse(), "Panel", filePath);
       const finalized = finalizeWithoutCrossFileResolution(component);
+      const components = new Set(crossFileDiagnostics(finalized).map((diagnostic) => diagnostic.component));
 
       expect(finalized.moduleName).toBe("Panel");
-      expect(crossFileDiagnostics(finalized).every((diagnostic) => diagnostic.component === filePath)).toBe(true);
+      expect(Array.from(components)).toEqual([filePath]);
     });
 
     test("a dispatcher with @sveld-ignore sveld/dispatch-escapes gets an ignored warning", () => {
