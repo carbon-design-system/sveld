@@ -1,8 +1,14 @@
 import type { AST, Program } from "svelte-ast";
 import { isReference, SKIP, STOP, walk } from "svelte-ast/walk";
-import type { SyntaxMode } from "../model";
+import type { ScopeBinding, SyntaxMode } from "../model";
 import type { ParserContext } from "./context";
-import { collectPatternIdentifiers, isScopeOwner, type ScopeOwnerNode } from "./scopes";
+import {
+  collectPatternIdentifiers,
+  enterNestedScopeDeclarationNode,
+  isScopeOwner,
+  leaveNestedScopeDeclarationNode,
+  type ScopeWalkState,
+} from "./scopes";
 import { isTypeOnlySubtree } from "./walk";
 
 // A dotted form (`$state.raw`) is a `MemberExpression` whose object is
@@ -44,40 +50,13 @@ function mayContainRuneReference(source: string): boolean {
   return false;
 }
 
-type ScopeStack = Array<Set<string>>;
+type ScopeStack = Array<{ has(name: string): boolean }>;
 
 function isShadowed(name: string, scopeStack: ScopeStack): boolean {
   for (let i = scopeStack.length - 1; i >= 0; i -= 1) {
     if (scopeStack[i]?.has(name)) return true;
   }
   return false;
-}
-
-function collectScopeOwnerNames(node: ScopeOwnerNode): Set<string> {
-  const names = new Set<string>();
-  switch (node.type) {
-    case "FunctionDeclaration":
-    case "FunctionExpression":
-    case "ArrowFunctionExpression":
-      if (node.type !== "ArrowFunctionExpression" && node.id) names.add(node.id.name);
-      for (const param of node.params) collectPatternIdentifiers(param, names);
-      break;
-    case "BlockStatement":
-      collectDirectBlockNames(node.body, names);
-      break;
-    case "CatchClause":
-      collectPatternIdentifiers(node.param, names);
-      break;
-    case "EachBlock":
-      collectPatternIdentifiers(node.context, names);
-      if (node.index) names.add(node.index);
-      break;
-    case "AwaitBlock":
-      collectPatternIdentifiers(node.value, names);
-      collectPatternIdentifiers(node.error, names);
-      break;
-  }
-  return names;
 }
 
 function collectDirectBlockNames(body: Program["body"] | undefined, names: Set<string>) {
@@ -133,12 +112,14 @@ function collectDirectBlockNames(body: Program["body"] | undefined, names: Set<s
 function scanForRuneReference(root: AST.SvelteNode | undefined, baseScope: ScopeStack): boolean {
   if (!root) return false;
   const scopeStack = [...baseScope];
+  const scopeWalkState: ScopeWalkState = { varScopeStack: [new Map<string, ScopeBinding>()] };
   let found = false;
   walk(root, {
     enter(node, parent) {
       // Type-level TS subtrees hold no value references.
       if (isTypeOnlySubtree(node.type)) return SKIP;
-      if (isScopeOwner(node)) scopeStack.push(collectScopeOwnerNames(node));
+      const nodeScope = enterNestedScopeDeclarationNode(scopeWalkState, node);
+      if (nodeScope) scopeStack.push(nodeScope);
       if (
         node.type === "Identifier" &&
         RUNE_NAMES.has(node.name) &&
@@ -150,7 +131,9 @@ function scanForRuneReference(root: AST.SvelteNode | undefined, baseScope: Scope
       }
     },
     leave(node) {
-      if (isScopeOwner(node)) scopeStack.pop();
+      if (!isScopeOwner(node)) return;
+      scopeStack.pop();
+      leaveNestedScopeDeclarationNode(scopeWalkState, node);
     },
   });
   return found;

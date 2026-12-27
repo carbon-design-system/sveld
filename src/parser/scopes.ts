@@ -82,7 +82,7 @@ export function markReactivePropsFromMutationTarget(ctx: ParserContext, target: 
   }
 }
 
-export type ScopeOwnerNode =
+type ScopeOwnerNode =
   | BlockStatement
   | FunctionDeclaration
   | FunctionExpression
@@ -262,15 +262,11 @@ export function createScopeWalkState(ctx: ParserContext): ScopeWalkState {
   return { varScopeStack: [ctx.componentScope] };
 }
 
-export function enterNestedScopeDeclarationNode(
-  ctx: ParserContext,
-  state: ScopeWalkState,
-  node: unknown,
-): LexicalScope | undefined {
+export function enterNestedScopeDeclarationNode(state: ScopeWalkState, node: unknown): LexicalScope | undefined {
   if (!isScopeOwner(node)) return undefined;
 
   const scope: LexicalScope = new Map();
-  const currentVarScope = state.varScopeStack[state.varScopeStack.length - 1] ?? ctx.componentScope;
+  const currentVarScope = state.varScopeStack[state.varScopeStack.length - 1];
 
   switch (node.type) {
     case "FunctionDeclaration":

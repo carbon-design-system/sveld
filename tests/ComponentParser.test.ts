@@ -443,6 +443,14 @@ describe("ComponentParser", () => {
     expect(result.contexts?.[0].properties).toEqual([{ name: "b", type: "number", optional: false }]);
   });
 
+  test("a function-scoped `var $state` in a nested block doesn't turn on runes mode", () => {
+    const result = parse(`<script>
+      export let label = "x";
+      function f(x) { { var $state = x; } return $state(1); }
+    </script>`);
+    expect(result.syntaxMode).toBe("legacy");
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
