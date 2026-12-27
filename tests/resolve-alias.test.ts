@@ -140,6 +140,24 @@ describe("PathAliases", () => {
     expect(aliases.absolute("$lib/Button.svelte", join(TEST_DIR, "app"))).toBe(join(TEST_DIR, "app/lib/Button.svelte"));
   });
 
+  test.each([
+    ["an array, whose later configs win", ["./a.json", "./b"]],
+    ["a config in a package", "@acme/config"],
+    ["a file in a package", "@acme/config/b"],
+  ])("reads `extends` as %s", (_title, base) => {
+    const inPackage = "node_modules/@acme/config";
+    setupTestDir({
+      "a.json": config({ "$lib/*": ["./a/*"], "$a/*": ["./a/*"] }),
+      "b.json": config({ "$lib/*": ["./lib/*"] }),
+      [`${inPackage}/package.json`]: { name: "@acme/config" },
+      [`${inPackage}/tsconfig.json`]: config({ "$lib/*": ["./lib/*"] }, "../../.."),
+      [`${inPackage}/b.json`]: config({ "$lib/*": ["./lib/*"] }, "../../.."),
+      "tsconfig.json": { extends: base },
+    });
+
+    expect(aliases.relative("$lib/Button.svelte", TEST_DIR)).toBe("./lib/Button.svelte");
+  });
+
   test("finds tsconfig in parent directory", () => {
     setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
@@ -162,13 +180,14 @@ describe("PathAliases", () => {
   test("handles tsconfig with comments", () => {
     setupTestDir({
       "tsconfig.json": `{
-        // This is a comment
+        "$schema": "https://json.schemastore.org/tsconfig",
+        // This is a comment, with a "quote
         "compilerOptions": {
           "baseUrl": ".",
           /* Block comment */
           "paths": {
-            "$lib/*": ["./src/lib/*"] // Trailing comment
-          }
+            "$lib/*": ["./src/lib/*"], // Trailing comment
+          },
         }
       }`,
     });

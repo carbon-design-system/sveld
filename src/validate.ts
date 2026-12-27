@@ -19,19 +19,16 @@ export interface ParsedTsConfig {
     baseUrl?: string;
     paths?: Record<string, string[]>;
   };
-  extends?: string;
+  extends: string[];
 }
 
 export function parseTsConfig(value: unknown): ParsedTsConfig {
   if (!isObject(value)) {
-    return {};
+    return { extends: [] };
   }
 
-  const result: ParsedTsConfig = {};
-
-  if (typeof value.extends === "string") {
-    result.extends = value.extends;
-  }
+  const bases = Array.isArray(value.extends) ? value.extends : [value.extends];
+  const result: ParsedTsConfig = { extends: bases.filter((base) => typeof base === "string") };
 
   if (isObject(value.compilerOptions)) {
     const compilerOptions: NonNullable<ParsedTsConfig["compilerOptions"]> = {};

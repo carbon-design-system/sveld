@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { asRelativeSourcePath } from "./brands";
 import { findUp } from "./fs-listing";
@@ -10,9 +11,10 @@ const CONFIG_FILE_NAMES = ["tsconfig.json", "jsconfig.json"];
 
 const pathPatternRegexCache = new Map<string, RegExp>();
 
-// Stripped before parsing a tsconfig/jsconfig as JSON, since those
-// allow comments.
-const COMMENT_PATTERN = /\/\*[\s\S]*?\*\/|\/\/.*/g;
+// A tsconfig/jsconfig allows comments and trailing commas. Strings match
+// first, since `"$lib/*"` and `"https://..."` only look like comments.
+const COMMENT_PATTERN = /("(?:\\.|[^"\\])*")|\/\*[\s\S]*?\*\/|\/\/.*/g;
+const TRAILING_COMMA_PATTERN = /("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g;
 
 const ALIAS_CANDIDATE_EXTENSIONS = [".svelte", ...MODULE_EXTENSIONS];
 
@@ -41,6 +43,23 @@ interface PathConfig {
   paths: Record<string, { dir: string; mappings: string[] }>;
 }
 
+// `extends` names a file, or a config in a package
+// (`@tsconfig/svelte`, `@acme/config/tsconfig.base`).
+function resolveBaseConfig(base: string, configPath: string): string | undefined {
+  if (base.startsWith(".") || isAbsolute(base)) {
+    const file = resolve(dirname(configPath), base);
+    return [file, `${file}.json`].find((path) => path.endsWith(".json") && existsSync(path));
+  }
+  const require = createRequire(configPath);
+  for (const candidate of [base, `${base}.json`, `${base}/tsconfig.json`]) {
+    try {
+      const file = require.resolve(candidate);
+      if (file.endsWith(".json")) return file;
+    } catch {}
+  }
+  return undefined;
+}
+
 function parseConfig(configPath: string, configCache: Map<string, PathConfig | null>): PathConfig | null {
   if (configCache.has(configPath)) {
     return configCache.get(configPath) ?? null;
@@ -48,29 +67,18 @@ function parseConfig(configPath: string, configCache: Map<string, PathConfig | n
 
   try {
     const content = readFileSync(configPath, "utf-8");
-    // Parse raw JSON first, since naive comment stripping treats `/*` inside
-    // strings (e.g. tsconfig `"$lib/*"`) as a block comment and corrupts
-    // the file.
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(content);
-    } catch {
-      const jsonContent = content.replace(COMMENT_PATTERN, "");
-      parsed = JSON.parse(jsonContent);
-    }
-    const { extends: base, compilerOptions } = parseTsConfig(parsed);
+    const json = content.replace(COMMENT_PATTERN, "$1").replace(TRAILING_COMMA_PATTERN, "$1");
+    const { extends: bases, compilerOptions } = parseTsConfig(JSON.parse(json));
     const dir = dirname(configPath);
     const config: PathConfig = { paths: {} };
 
-    if (base) {
-      const baseConfigPath = resolve(dir, base);
-      const fullBaseConfigPath = baseConfigPath.endsWith(".json") ? baseConfigPath : `${baseConfigPath}.json`;
-
-      if (existsSync(fullBaseConfigPath)) {
-        const baseConfig = parseConfig(fullBaseConfigPath, configCache);
-        config.baseUrl = baseConfig?.baseUrl;
-        Object.assign(config.paths, baseConfig?.paths);
-      }
+    // A later base wins over an earlier one.
+    for (const base of bases) {
+      const baseConfigPath = resolveBaseConfig(base, configPath);
+      const baseConfig = baseConfigPath && parseConfig(baseConfigPath, configCache);
+      if (!baseConfig) continue;
+      config.baseUrl = baseConfig.baseUrl ?? config.baseUrl;
+      Object.assign(config.paths, baseConfig.paths);
     }
     if (compilerOptions?.baseUrl !== undefined) config.baseUrl = resolve(dir, compilerOptions.baseUrl);
     for (const [pattern, mappings] of Object.entries(compilerOptions?.paths ?? {})) {
