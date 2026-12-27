@@ -1,23 +1,17 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PathAliases } from "../src/resolve-alias";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-alias-test");
 
+const config = (paths: Record<string, string[]>, baseUrl = ".") => ({ compilerOptions: { baseUrl, paths } });
+
 function setupTestDir(structure: Record<string, string | Record<string, unknown>>) {
-  if (existsSync(TEST_DIR)) {
-    rmSync(TEST_DIR, { recursive: true, force: true });
-  }
   mkdirSync(TEST_DIR, { recursive: true });
 
   for (const [path, content] of Object.entries(structure)) {
     const fullPath = join(TEST_DIR, path);
-    const dir = dirname(fullPath);
-
-    if (dir && !existsSync(dir)) {
-      mkdirSync(dir, { recursive: true });
-    }
-
+    mkdirSync(dirname(fullPath), { recursive: true });
     if (typeof content === "string") {
       writeFileSync(fullPath, content);
     } else {
@@ -32,120 +26,42 @@ describe("PathAliases", () => {
   beforeEach(() => {
     // A fresh instance per test: `TEST_DIR` is reused, and an instance reads each config once.
     aliases = new PathAliases();
-    if (existsSync(TEST_DIR)) {
-      rmSync(TEST_DIR, { recursive: true, force: true });
-    }
+    rmSync(TEST_DIR, { recursive: true, force: true });
   });
 
   afterEach(() => {
-    if (existsSync(TEST_DIR)) {
-      rmSync(TEST_DIR, { recursive: true, force: true });
-    }
+    rmSync(TEST_DIR, { recursive: true, force: true });
   });
 
   test("returns relative paths unchanged", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
     expect(aliases.relative("./components/Button.svelte", TEST_DIR)).toBe("./components/Button.svelte");
     expect(aliases.relative("../utils/helper.ts", TEST_DIR)).toBe("../utils/helper.ts");
   });
 
-  test("returns absolute paths unchanged", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
-
-    expect(aliases.relative("/absolute/path/to/file.ts", TEST_DIR)).toBe("/absolute/path/to/file.ts");
-  });
-
   test("resolves $lib/* alias pattern to relative path", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
     const result = aliases.relative("$lib/components/Button.svelte", TEST_DIR);
     expect(result).toBe("./src/lib/components/Button.svelte");
   });
 
   test("resolves $lib/* alias pattern to absolute path", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
     const result = aliases.absolute("$lib/components/Button.svelte", TEST_DIR);
     expect(result).toBe(join(TEST_DIR, "src/lib/components/Button.svelte"));
   });
 
   test("resolves exact alias match without wildcard", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            $lib: ["./src/lib"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ $lib: ["./src/lib"] }) });
 
     const result = aliases.relative("$lib", TEST_DIR);
     expect(result).toBe("./src/lib");
   });
 
-  test("resolves custom aliases", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "@components/*": ["./src/components/*"],
-            "@utils/*": ["./src/utils/*"],
-          },
-        },
-      },
-    });
-
-    const componentResult = aliases.relative("@components/Button.svelte", TEST_DIR);
-    expect(componentResult).toBe("./src/components/Button.svelte");
-
-    const utilResult = aliases.relative("@utils/format.ts", TEST_DIR);
-    expect(utilResult).toBe("./src/utils/format.ts");
-  });
-
   test("returns original path when no tsconfig found", () => {
-    if (existsSync(TEST_DIR)) {
-      rmSync(TEST_DIR, { recursive: true, force: true });
-    }
     mkdirSync(TEST_DIR, { recursive: true });
 
     const result = aliases.relative("$lib/components/Button.svelte", TEST_DIR);
@@ -163,37 +79,18 @@ describe("PathAliases", () => {
     });
 
     const result = aliases.relative("$lib/components/Button.svelte", TEST_DIR);
-    // Should return original since no paths are configured
     expect(result).toBe("$lib/components/Button.svelte");
   });
 
   test("handles jsconfig.json instead of tsconfig.json", () => {
-    setupTestDir({
-      "jsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "jsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
     const result = aliases.relative("$lib/components/Button.svelte", TEST_DIR);
     expect(result).toBe("./src/lib/components/Button.svelte");
   });
 
   test("resolves aliases with custom baseUrl", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: "./src",
-          paths: {
-            "~/*": ["./*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "~/*": ["./*"] }, "./src") });
 
     const result = aliases.relative("~/components/Button.svelte", TEST_DIR);
     expect(result).toBe("./src/components/Button.svelte");
@@ -201,14 +98,7 @@ describe("PathAliases", () => {
 
   test("handles extends in tsconfig", () => {
     setupTestDir({
-      "tsconfig.base.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
+      "tsconfig.base.json": config({ "$lib/*": ["./src/lib/*"] }),
       "tsconfig.json": {
         extends: "./tsconfig.base.json",
         compilerOptions: {
@@ -219,7 +109,6 @@ describe("PathAliases", () => {
       },
     });
 
-    // Both base and extended paths should work
     const libResult = aliases.relative("$lib/utils/helper.ts", TEST_DIR);
     expect(libResult).toBe("./src/lib/utils/helper.ts");
 
@@ -228,22 +117,12 @@ describe("PathAliases", () => {
   });
 
   test("finds tsconfig in parent directory", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
     const subDir = join(TEST_DIR, "src/components");
     mkdirSync(subDir, { recursive: true });
 
     const result = aliases.relative("$lib/utils/helper.ts", subDir);
-    // Should resolve relative to the subDir
     expect(result).toBe("../lib/utils/helper.ts");
   });
 
@@ -296,16 +175,7 @@ describe("PathAliases", () => {
   });
 
   test("uses first mapping when multiple are defined and neither exists on disk", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*", "./lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*", "./lib/*"] }) });
 
     const result = aliases.relative("$lib/components/Button.svelte", TEST_DIR);
     expect(result).toBe("./src/lib/components/Button.svelte");
@@ -313,14 +183,7 @@ describe("PathAliases", () => {
 
   test("falls back to a later mapping whose target exists on disk", () => {
     setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*", "./lib/*"],
-          },
-        },
-      },
+      "tsconfig.json": config({ "$lib/*": ["./src/lib/*", "./lib/*"] }),
       "lib/Button.svelte": "<div />",
     });
 
@@ -329,17 +192,7 @@ describe("PathAliases", () => {
   });
 
   test("prefers the longest non-wildcard prefix over declaration order", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./generic/*"],
-            "$lib/components/*": ["./special/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./generic/*"], "$lib/components/*": ["./special/*"] }) });
 
     const result = aliases.relative("$lib/components/Button.svelte", TEST_DIR);
     expect(result).toBe("./special/Button.svelte");
@@ -353,16 +206,7 @@ describe("PathAliases", () => {
   });
 
   test("reports an unresolved alias when no paths pattern matches the specifier", () => {
-    setupTestDir({
-      "tsconfig.json": {
-        compilerOptions: {
-          baseUrl: ".",
-          paths: {
-            "$lib/*": ["./src/lib/*"],
-          },
-        },
-      },
-    });
+    setupTestDir({ "tsconfig.json": config({ "$lib/*": ["./src/lib/*"] }) });
 
     const result = aliases.lookup("$missing/Button.svelte", TEST_DIR);
     expect(result.unresolved).toBe(true);
@@ -377,5 +221,6 @@ describe("PathAliases", () => {
   test("passes an absolute path through, on any platform", () => {
     const absolutePath = join(TEST_DIR, "Button.svelte");
     expect(aliases.lookup(absolutePath, TEST_DIR)).toEqual({ resolved: absolutePath, unresolved: false, searched: "" });
+    expect(aliases.relative(absolutePath, TEST_DIR)).toBe(absolutePath);
   });
 });

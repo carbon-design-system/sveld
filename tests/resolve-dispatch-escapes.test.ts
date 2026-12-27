@@ -1,11 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type ComponentDocApi, type ComponentDocs, generateBundle } from "../src/bundle";
-
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
+import { generateBundle } from "../src/bundle";
+import { byModuleName } from "./test-brands";
 
 describe("events dispatched by an imported helper", () => {
   let dir: string;
