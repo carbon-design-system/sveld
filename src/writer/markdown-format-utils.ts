@@ -1,7 +1,6 @@
 import type { ComponentProp, DeprecatedValue } from "../model";
 import { formatClassMemberSignature } from "./writer-ts-definitions-core";
 
-export const BACKTICK_REGEX = /`/g;
 export const WHITESPACE_REGEX = /\s+/g;
 
 export const MD_TYPE_UNDEFINED = "--";
