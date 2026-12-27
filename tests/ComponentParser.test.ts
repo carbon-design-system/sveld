@@ -460,6 +460,21 @@ describe("ComponentParser", () => {
     expect(result.events).toMatchObject([{ type: "forwarded", name: "click", description: "first" }]);
   });
 
+  test("imports the types a context getter or setter names", () => {
+    const result = parse(`<script lang="ts">
+      import { setContext } from "svelte";
+      import type { Foo } from "./foo";
+      import type { Bar } from "./bar";
+      let v: any;
+      setContext("k", { get x(): Foo { return v; }, set y(n: Bar) { v = n; } });
+    </script>`);
+    expect(result.contexts?.[0].properties).toMatchObject([
+      { name: "x", type: "Foo" },
+      { name: "y", type: "Bar" },
+    ]);
+    expect(result[PARSED_COMPONENT_TYPE_SCRIPT_METADATA]?.typeImportStatements).toHaveLength(2);
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
