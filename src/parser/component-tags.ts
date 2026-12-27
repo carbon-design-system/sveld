@@ -63,7 +63,6 @@ const EVENT_SCOPE_ENDING_TAGS = new Set(["slot", "snippet", "typedef", "callback
 // `parseComments` folds into `description`; after a multi-line `{type}`,
 // that's the line where the type closes.
 function getInlineTagDescription(tagLines: BlockLines): string | undefined {
-  if (tagLines.length === 0) return undefined;
   return cleanDescription(tagLines[tagHeadIndex(tagLines)].content);
 }
 
@@ -274,7 +273,7 @@ interface OpenDeclaration {
 interface OpenEvent extends OpenDeclaration {
   type: string;
   deprecated: DeprecatedValue | undefined;
-  tagLine: number | undefined;
+  tagLine: number;
   ignores: string[];
   properties: TagProperty[];
 }
@@ -429,11 +428,7 @@ class CommentBlockReader {
     this.hasSlotOrSnippetTag = tags.some((t) => t.tag === "slot" || t.tag === "snippet");
     this.hasExtendsTag = tags.some((t) => t.tag === "extends" || t.tag === "extendProps");
 
-    for (const tagInfo of tags) {
-      if (tagInfo.lines.length > 0) {
-        this.tagLineNumbers.add(tagInfo.lines[0].number);
-      }
-    }
+    for (const { lines } of tags) this.tagLineNumbers.add(lines[0].number);
     // A multi-line `{type}`'s lines, including the one where it closes, belong
     // to the tag's opening line: their text is the tag's inline description,
     // never a continuation line.
@@ -510,11 +505,9 @@ class CommentBlockReader {
    * tag's own body absorbed).
    */
   private getPrecedingDescription(tagSource: BlockLines): string | undefined {
-    if (tagSource.length === 0) return undefined;
     const tagLineNumber = tagSource[0].number;
 
     const claimedLineNums: number[] = [];
-    let foundDescriptionBlock = false;
 
     for (let lineNum = tagLineNumber - 1; lineNum >= 0; lineNum--) {
       if (
@@ -527,8 +520,7 @@ class CommentBlockReader {
 
       if (this.lineDescriptions.has(lineNum)) {
         claimedLineNums.unshift(lineNum);
-        foundDescriptionBlock = true;
-      } else if (foundDescriptionBlock && !isBlankLine(this.lines[lineNum])) {
+      } else if (claimedLineNums.length > 0 && !isBlankLine(this.lines[lineNum])) {
         break;
       }
     }
@@ -594,7 +586,7 @@ class CommentBlockReader {
     if (event === undefined || event.description) return;
     // Indented lines under the `@event` are its description; they're merged
     // in later.
-    if (event.tagLine !== undefined && this.indentedContinuationLines.has(event.tagLine + 1)) return;
+    if (this.indentedContinuationLines.has(event.tagLine + 1)) return;
     if (previousTag?.tag !== "event" && !EVENT_SCOPE_TAGS.has(previousTag?.tag ?? "")) return;
     if (getInlineTagDescription(tagSource)) return;
     const label = name ? `@${tag} "${name}"` : `@${tag}`;
@@ -631,27 +623,21 @@ class CommentBlockReader {
       (event.properties.length > 0 ? buildEventDetailFromProperties(event.properties, true) : event.type || "");
 
     const { tagLine } = event;
-    if (tagLine !== undefined) {
-      const scopeBoundaryLine = this.tags.find((t) => {
-        const line = t.lines[0]?.number;
-        return line !== undefined && line > tagLine && !EVENT_SCOPE_TAGS.has(t.tag);
-      })?.lines[0].number;
-      const trailing = Array.from(this.lineDescriptions.keys())
-        .sort((a, b) => a - b)
-        .filter(
-          (lineNum) =>
-            lineNum > tagLine &&
-            (scopeBoundaryLine === undefined || lineNum < scopeBoundaryLine) &&
-            !this.consumedDescriptionLines.has(lineNum) &&
-            this.lineDescriptions.get(lineNum)?.trim(),
-        );
-      for (const lineNum of trailing) this.consumedDescriptionLines.add(lineNum);
-      if (trailing.length > 0) {
-        event.description = this.joinBlockLines(
-          trailing,
-          event.description ? { text: event.description, line: tagLine } : undefined,
-        );
-      }
+    const scopeBoundaryLine = this.tags.find((t) => t.lines[0].number > tagLine && !EVENT_SCOPE_TAGS.has(t.tag))
+      ?.lines[0].number;
+    const trailing = Array.from(this.lineDescriptions.keys()).filter(
+      (lineNum) =>
+        lineNum > tagLine &&
+        (scopeBoundaryLine === undefined || lineNum < scopeBoundaryLine) &&
+        !this.consumedDescriptionLines.has(lineNum) &&
+        this.lineDescriptions.get(lineNum)?.trim(),
+    );
+    for (const lineNum of trailing) this.consumedDescriptionLines.add(lineNum);
+    if (trailing.length > 0) {
+      event.description = this.joinBlockLines(
+        trailing,
+        event.description ? { text: event.description, line: tagLine } : undefined,
+      );
     }
 
     const { name, description, source } = event;
@@ -829,7 +815,7 @@ class CommentBlockReader {
     this.event = {
       name,
       type,
-      tagLine: tagSource.length > 0 ? tagSource[0].number : undefined,
+      tagLine: tagSource[0].number,
       description: this.orCommentDescription(description),
       source: sourceRangeFromCommentTag(this.ctx, tagSource),
       tags,
@@ -1105,8 +1091,7 @@ class CommentBlockReader {
 
 // Callers pass the source with its `<style>` blanked out, so a CSS
 // comment can't read as JSDoc.
-export function parseCustomTypes(ctx: ParserContext, scanSource: string | undefined = ctx.source) {
-  if (!scanSource) return;
+export function parseCustomTypes(ctx: ParserContext, scanSource: string) {
   const generics: GenericsTagState = {
     usedGenericsTag: false,
     usedTemplateTag: false,
