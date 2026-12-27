@@ -2,6 +2,7 @@ import type { MemberExpression } from "svelte-ast";
 import { isObjectTypeLiteral, splitTopLevel } from "../type-text";
 import type { ParserContext } from "./context";
 import { getPropTypeByLocalOrPublic } from "./context";
+import { isBoundInNestedScope } from "./scopes";
 import { findVariableTypeAndDescription } from "./variable-jsdoc";
 
 const WORD_CHAR_REGEX = /\w/;
@@ -36,6 +37,7 @@ export function resolveMemberExpressionType(ctx: ParserContext, expr: MemberExpr
 
   const objName = expr.object.name;
   const propName = expr.property.name;
+  if (isBoundInNestedScope(ctx, objName)) return undefined;
 
   if (ctx.wholePropsLocals.has(objName)) {
     return getPropTypeByLocalOrPublic(ctx, propName);

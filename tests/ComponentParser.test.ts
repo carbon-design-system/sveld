@@ -1277,6 +1277,15 @@ describe("ComponentParser", () => {
     ]);
   });
 
+  test("doesn't type a slot prop from the prop an each block's name hides", () => {
+    const result = parse(`<script lang="ts">
+      export let row: { id: string };
+      export let rows: unknown[];
+    </script>
+    {#each rows as row}<slot {row} id={row.id} />{/each}`);
+    expect(result.slots[0].slot_props).toBe("{\n  row: any;\n  id: any;\n}");
+  });
+
   describe("rest props spread through a local object", () => {
     const restPropsOf = (source: string) => new ComponentParser().parseSvelteComponent(source, diagnostics).rest_props;
 

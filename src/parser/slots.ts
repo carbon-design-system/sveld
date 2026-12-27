@@ -6,6 +6,7 @@ import type { ParserContext } from "./context";
 import { recordDiagnostic } from "./diagnostics";
 import { parseObjectTypeLiteralMembers } from "./object-type-literal";
 import { resolveConstInitializer } from "./props";
+import { isBoundInNestedScope } from "./scopes";
 import { sourceAtPos, sourceRangeFromNode } from "./source-position";
 import { findVariableTypeAndDescription } from "./variable-jsdoc";
 
@@ -19,6 +20,7 @@ export function slotKey(slot_name: string | undefined) {
 export function slotPropValueFromExpression(ctx: ParserContext, expression: Property["value"]): SlotPropValue {
   switch (expression.type) {
     case "Identifier":
+      if (isBoundInNestedScope(ctx, expression.name)) return { value: undefined, replace: false };
       // Typed from the prop it names, if any, once props are known.
       return { value: expression.name, replace: true };
     case "Literal":
