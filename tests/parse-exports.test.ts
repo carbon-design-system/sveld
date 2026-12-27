@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createExports } from "../src/create-exports";
 import { ModuleGraph } from "../src/module-graph";
 import { parseExports } from "../src/parse-exports";
 
@@ -206,7 +207,7 @@ describe("parseExports", () => {
     const source = `import { add as addTab } from "./model.js";\nexport { addTab };`;
 
     expect<unknown>(parseExports(source, "")).toEqual({
-      addTab: { source: "./model.js", default: false, imported: "add", mixed: true },
+      addTab: { source: "./model.js", default: false, imported: "add" },
     });
   });
 
@@ -238,6 +239,64 @@ describe("parseExports", () => {
 
     expect<unknown>(parseExports(source, "")).toEqual({
       Button: { source: "./Button.svelte", default: true },
+    });
+  });
+
+  test("only exported imports count, each from its own specifier", () => {
+    writeFileSync(path.join(dir, "lib.js"), 'export { default as A } from "./A.svelte";\nexport const b = 1;\n');
+
+    const source = `
+      export { A, b as c, ns, Card };
+      import { A, b } from "./lib.js";
+      import * as ns from "./utils.js";
+      import Card, { tones } from "./Card.svelte";
+      const local = 1;
+      export { local };`;
+
+    const result = parseExports(source, dir);
+    expect<unknown>(result).toEqual({
+      A: { source: "./A.svelte", default: true },
+      c: { source: "./lib.js", default: false, imported: "b" },
+      ns: { source: "./utils.js", default: false, imported: "*" },
+      Card: { source: "./Card.svelte", default: true },
+    });
+    expect(createExports(result)).toBe(
+      [
+        'export { default as A } from "./A.svelte";',
+        'export { b as c } from "./lib.js";',
+        'export * as ns from "./utils.js";',
+        'export { default as Card } from "./Card.svelte";',
+      ].join("\n"),
+    );
+  });
+
+  test("an export named like an Object.prototype member is an ordinary export", () => {
+    writeFileSync(path.join(dir, "utils.js"), "export const hasOwnProperty = 1;\n");
+
+    const source = 'export { toString, constructor as make } from "./utils.js";';
+
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      toString: { source: "./utils.js", default: false },
+      make: { source: "./utils.js", default: false, imported: "constructor" },
+    });
+  });
+
+  test("`export *` passes on no default export, and gives way to an explicit one", () => {
+    writeFileSync(
+      path.join(dir, "lib.js"),
+      `import Card from "./Card.svelte";
+      export default Card;
+      export { default as Tip } from "./Tip.svelte";
+      export { default as Tab } from "./Tab.svelte";`,
+    );
+    writeFileSync(path.join(dir, "button.js"), 'export { default } from "./Button.svelte";\n');
+
+    const source =
+      'export { default as Tip } from "./NewTip.svelte"; export * from "./lib.js"; export * from "./button.js"';
+
+    expect<unknown>(parseExports(source, dir)).toEqual({
+      Tip: { source: "./NewTip.svelte", default: true },
+      Tab: { source: "./Tab.svelte", default: true },
     });
   });
 

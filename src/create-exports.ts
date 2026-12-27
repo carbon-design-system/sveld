@@ -27,19 +27,21 @@ export function createExports(parsed_exports: ParsedExports): string {
     const hasMixedExports = isSvelteFile && hasDefaultExport && hasNonDefaultExport;
 
     const namedExports: string[] = [];
-    const defaultExports: string[] = [];
+    const ownStatements: string[] = [];
     const defaultAsExports: string[] = [];
 
     for (const { id, exportee } of exports) {
       if (id === "default") {
-        defaultExports.push(`export { default } from "${source}";`);
+        ownStatements.push(`export { default } from "${source}";`);
         continue;
       }
 
-      if (exportee.default) {
+      if (exportee.imported === "*") {
+        ownStatements.push(`export * as ${id} from "${source}";`);
+      } else if (exportee.default) {
         if (exportee.mixed) {
-          defaultExports.push(`export { default as ${id} } from "${source}";`);
-          defaultExports.push(`export { default } from "${source}";`);
+          ownStatements.push(`export { default as ${id} } from "${source}";`);
+          ownStatements.push(`export { default } from "${source}";`);
         } else {
           defaultAsExports.push(`default as ${id}`);
         }
@@ -53,8 +55,8 @@ export function createExports(parsed_exports: ParsedExports): string {
     const names = [...defaultAsExports, ...namedExports];
     if (names.length > 0) exportStatements.push(`export { ${names.join(", ")} } from "${source}";`);
 
-    // Default exports cannot share a statement with named exports.
-    exportStatements.push(...defaultExports);
+    // Default and namespace exports can't share a statement with named exports.
+    exportStatements.push(...ownStatements);
   }
 
   return exportStatements.join("\n");

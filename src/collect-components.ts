@@ -141,7 +141,7 @@ export function mergeGlobbedComponents(
   for (const { moduleName, source } of globComponentSources(graph, rootDir)) {
     const resolvedPath = resolveComponentFilePath(source);
 
-    const exportEntry = exports[moduleName];
+    const exportEntry = Object.hasOwn(exports, moduleName) ? exports[moduleName] : undefined;
     // A source without `.svelte` (`export { X } from "./dir"`) still needs
     // glob resolution.
     if (exportEntry && !hasSvelteExtension(exportEntry.source) && isWithinSourceDir(exportEntry.source, source)) {
