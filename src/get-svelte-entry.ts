@@ -3,8 +3,6 @@ import { isAbsolute, join } from "node:path";
 import { asSvelteEntryPoint, type SvelteEntryPoint } from "./brands";
 import { type ParsedPackageJson, parsePackageJson } from "./validate";
 
-export type { SvelteEntryPoint };
-
 export const UNRESOLVED_ENTRY_MESSAGE =
   'sveld: could not resolve a Svelte entry point. Set package.json#svelte, or pass the "entry" option.';
 

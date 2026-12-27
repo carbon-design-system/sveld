@@ -1,3 +1,4 @@
+export type { SvelteEntryPoint } from "./brands";
 export { default as ComponentParser } from "./ComponentParser";
 export {
   type ApiChange,
@@ -19,7 +20,6 @@ export {
   type SveldDiagnosticKind,
   type SveldDiagnosticSeverity,
 } from "./diagnostics";
-export type { SvelteEntryPoint } from "./get-svelte-entry";
 export { defineConfig, type SveldConfig, type SveldRuntimeOptions } from "./load-config";
 export type { SerializedComponentEvent } from "./model";
 export { default, type JsonOptions, type MarkdownOptions, type TypesOptions } from "./plugin";

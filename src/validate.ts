@@ -2,8 +2,6 @@ import { isObject } from "./ast-guards";
 
 export interface ParsedPackageJson {
   svelte?: string;
-  name?: string;
-  description?: string;
 }
 
 export function parsePackageJson(value: unknown): ParsedPackageJson {
@@ -13,8 +11,6 @@ export function parsePackageJson(value: unknown): ParsedPackageJson {
 
   const result: ParsedPackageJson = {};
   if (typeof value.svelte === "string") result.svelte = value.svelte;
-  if (typeof value.name === "string") result.name = value.name;
-  if (typeof value.description === "string") result.description = value.description;
   return result;
 }
 

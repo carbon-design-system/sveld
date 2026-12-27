@@ -50,17 +50,8 @@ export function createExports(parsed_exports: ParsedExports): string {
       }
     }
 
-    if (defaultAsExports.length > 0 && namedExports.length > 0) {
-      exportStatements.push(`export { ${[...defaultAsExports, ...namedExports].join(", ")} } from "${source}";`);
-    } else {
-      if (namedExports.length > 0) {
-        exportStatements.push(`export { ${namedExports.join(", ")} } from "${source}";`);
-      }
-
-      if (defaultAsExports.length > 0) {
-        exportStatements.push(`export { ${defaultAsExports.join(", ")} } from "${source}";`);
-      }
-    }
+    const names = [...defaultAsExports, ...namedExports];
+    if (names.length > 0) exportStatements.push(`export { ${names.join(", ")} } from "${source}";`);
 
     // Default exports cannot share a statement with named exports.
     exportStatements.push(...defaultExports);
@@ -79,10 +70,6 @@ export function createTypeExports(entries: TypeExportEntry[]): string {
     .filter((entry) => entry.names.length > 0)
     .map((entry) => `export type { ${entry.names.join(", ")} } from "${entry.source}";`)
     .join("\n");
-}
-
-export function removeSvelteExt(filePath: string): string {
-  return filePath.replace(SVELTE_EXT_REGEX, "");
 }
 
 export function convertSvelteExt(filePath: string): string {
