@@ -4,6 +4,7 @@
 import { readdirSync, rmSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, join } from "node:path";
+import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { name } from "../package.json";
 
@@ -25,11 +26,7 @@ await $`cd dist && bun link`;
 let hasError = false;
 
 /** `--only <name>` (or `--only=<name>`) restricts the run to one e2e project by directory name. */
-const onlyIndex = process.argv.indexOf("--only");
-const only =
-  onlyIndex === -1
-    ? process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length)
-    : process.argv[onlyIndex + 1];
+const { only } = parseArgs({ options: { only: { type: "string" } } }).values;
 
 const e2eRoot = "tests/e2e";
 const dirs = readdirSync(e2eRoot, { withFileTypes: true })

@@ -1,13 +1,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { ComponentDocApi, ComponentDocs } from "../src/bundle";
 import { generateBundle } from "../src/plugin";
-
-/** Look up `allComponentsForTypes` by filePath; moduleName is not unique. */
-function byModuleName(components: ComponentDocs, moduleName: string): ComponentDocApi | undefined {
-  return Array.from(components.values()).find((component) => component.moduleName === moduleName);
-}
+import { byModuleName } from "./test-brands";
 
 const VALID_COMPONENT = `<script>
   /** @type {string} */
@@ -53,25 +48,17 @@ describe("generateBundle per-component error isolation", () => {
     const [error] = result.errors;
     expect(error.moduleName).toBe("Broken");
     expect(error.filePath).toContain("Broken.svelte");
-    expect(error.message).toBeTruthy();
+    expect(error.message).toContain("Unexpected token");
 
     // The failure is reported to the diagnostics surface (stderr).
     expect(errorSpy).toHaveBeenCalled();
-  });
-
-  test("errors are deduped across the exported and all-components passes", async () => {
-    writeFileSync(path.join(dir, "Broken.svelte"), BROKEN_COMPONENT);
-
-    const result = await generateBundle(dir, true);
-
-    expect(result.errors).toHaveLength(1);
   });
 
   test("failFast: aborts on the first parse failure", async () => {
     writeFileSync(path.join(dir, "Valid.svelte"), VALID_COMPONENT);
     writeFileSync(path.join(dir, "Broken.svelte"), BROKEN_COMPONENT);
 
-    await expect(generateBundle(dir, true, { failFast: true })).rejects.toThrow();
+    await expect(generateBundle(dir, true, { failFast: true })).rejects.toThrow("Unexpected token");
   });
 
   test("no errors when all components parse", async () => {

@@ -142,14 +142,7 @@ describe("checkExamples: syntax-checking svelte/html fences", () => {
 
     expect(byName.validExample).toBeUndefined();
     expect(byName.brokenExample?.message).toContain("attempted to close an element that was not open");
-  });
-
-  test("checkExamples: true with only markup fences never loads TypeScript (no tsconfig.json needed)", async () => {
-    writeFileSync(path.join(dir, "index.js"), `export { default as Widget } from "./Widget.svelte";\n`);
-    writeFileSync(path.join(dir, "Widget.svelte"), MARKUP_ONLY_COMPONENT);
-
-    await generateBundle(path.join(dir, "index.js"), true, { checkExamples: true });
-
+    // Markup fences alone never load TypeScript, so no tsconfig.json is needed.
     expect(createSpy).not.toHaveBeenCalled();
   });
 

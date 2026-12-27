@@ -19,26 +19,14 @@ describe("pluginSveld", () => {
   const mockCwd = "/mock/project";
 
   beforeEach(() => {
-    jest.clearAllMocks();
     jest.spyOn(process, "cwd").mockReturnValue(mockCwd);
     jest.spyOn(path, "join").mockImplementation((...args) => args.join("/"));
-    jest.spyOn(fs, "existsSync");
-    jest.spyOn(fs, "readFileSync");
     jest.spyOn(console, "log").mockImplementation(() => {});
     jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
-  });
-
-  test("uses explicit entry option when provided", () => {
-    jest.spyOn(fs, "existsSync").mockReturnValue(true);
-
-    const plugin = pluginSveld({ entry: "src/CustomEntry.svelte" });
-    plugin.buildStart?.call({});
-
-    expect(fs.existsSync).toHaveBeenCalledWith(`${mockCwd}/src/CustomEntry.svelte`);
   });
 
   test("falls back to package.json svelte field when no entry option", () => {
@@ -49,6 +37,7 @@ describe("pluginSveld", () => {
     plugin.buildStart?.call({});
 
     expect(fs.readFileSync).toHaveBeenCalledWith(`${mockCwd}/package.json`, "utf-8");
+    expect(fs.existsSync).toHaveBeenCalledWith(`${mockCwd}/src/index.js`);
   });
 
   test("entry option takes precedence over package.json", () => {
@@ -62,44 +51,22 @@ describe("pluginSveld", () => {
     expect(fs.readFileSync).not.toHaveBeenCalled();
   });
 
-  test("generateBundle hook calls this.error when the entry cannot be resolved", async () => {
-    jest.spyOn(fs, "existsSync").mockReturnValue(false);
+  test.each(["generateBundle", "writeBundle"] as const)(
+    "%s hook calls this.error when the entry cannot be resolved",
+    async (hook) => {
+      jest.spyOn(fs, "existsSync").mockReturnValue(false);
 
-    const plugin = pluginSveld();
-    await plugin.buildStart?.call({});
+      const error = jest.spyOn(errorContext, "error");
+      const plugin = pluginSveld();
+      await plugin.buildStart?.call({});
 
-    const errorSpy = jest.fn((message: string) => {
-      throw new Error(message);
-    });
-
-    await expect(plugin.generateBundle.call({ error: errorSpy })).rejects.toThrow(
-      "sveld: could not resolve a Svelte entry point",
-    );
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("sveld: could not resolve a Svelte entry point"));
-  });
-
-  test("writeBundle hook calls this.error when the entry cannot be resolved", async () => {
-    jest.spyOn(fs, "existsSync").mockReturnValue(false);
-
-    const plugin = pluginSveld();
-    await plugin.buildStart?.call({});
-
-    const errorSpy = jest.fn((message: string) => {
-      throw new Error(message);
-    });
-
-    await expect(plugin.writeBundle.call({ error: errorSpy })).rejects.toThrow(
-      "sveld: could not resolve a Svelte entry point",
-    );
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("sveld: could not resolve a Svelte entry point"));
-  });
+      await expect(plugin[hook].call(errorContext)).rejects.toThrow("sveld: could not resolve a Svelte entry point");
+      expect(error).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe("generateBundle", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -124,9 +91,8 @@ describe("generateBundle", () => {
 
     const result = await generateBundle(mockInput, true, { cache: false });
 
-    // Should not crash and should populate exports from glob-discovered components
-    expect(result.exports).toBeDefined();
-    expect(result.components).toBeDefined();
+    expect(result.exports).toEqual({});
+    expect(result.components.size).toBe(0);
   });
 
   describe("documentExports", () => {
