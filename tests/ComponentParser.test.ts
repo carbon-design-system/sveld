@@ -451,6 +451,15 @@ describe("ComponentParser", () => {
     expect(result.syntaxMode).toBe("legacy");
   });
 
+  test("a repeated `@event` keeps its first description when the event is forwarded", () => {
+    const result = parse(`<script>
+      /** @event click - first */
+      /** @event click - second */
+    </script>
+    <button on:click />`);
+    expect(result.events).toMatchObject([{ type: "forwarded", name: "click", description: "first" }]);
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);

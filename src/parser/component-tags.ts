@@ -656,8 +656,6 @@ class CommentBlockReader {
       source,
     });
     if (fallbackDetail) ctx.untypedJsDocEventNames.add(name);
-    ctx.eventDescriptions.set(name, description);
-    ctx.jsDocEventNames.add(name);
     ctx.jsDocEventSources.set(name, source);
     recordSveldIgnore(ctx, "event-no-source", name, event.ignores);
   }

@@ -136,16 +136,14 @@ function resolveDispatchedEvents(ctx: ParserContext, walk: ComponentWalkResult):
     }
   }
 
-  // An `@event` that's only forwarded with `on:` becomes a forwarded event.
   for (const [eventName, element] of ctx.forwardedEvents) {
     const event = ctx.events.get(eventName);
     if (event && event.type === "dispatched" && !actuallyDispatchedEvents.has(eventName)) {
-      const event_description = ctx.eventDescriptions.get(eventName);
       const forwardedEvent: ForwardedEvent = {
         type: "forwarded",
         name: eventName,
         element,
-        description: event_description,
+        description: event.description,
         deprecated: event.deprecated,
         tags: event.tags,
         source: event.source,
@@ -410,7 +408,7 @@ function recordOrphanJsDocEvents(
   dispatchedEvents: DispatchedEventNames,
   unfollowableEscapes: CallExpression[],
 ) {
-  for (const eventName of ctx.jsDocEventNames) {
+  for (const [eventName, source] of ctx.jsDocEventSources) {
     if (dispatchedEvents.names.has(eventName) || dispatchedEvents.mayDispatch(eventName)) continue;
     if (ctx.forwardedEvents.has(eventName) || ctx.typedDispatcherEventNames.has(eventName)) continue;
     if (ctx.props.has(`on${eventName}`)) continue;
@@ -420,7 +418,7 @@ function recordOrphanJsDocEvents(
       "event-no-source",
       eventName,
       `@event "${eventName}" has no matching dispatch or callback prop.`,
-      ctx.jsDocEventSources.get(eventName),
+      source,
     );
     if (ctx.pendingDispatchEscapeCandidates.length > 0) {
       ctx.deferredEventNoSourceDiagnostics.push(diagnostic);
