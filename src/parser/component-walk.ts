@@ -374,7 +374,7 @@ export function walkComponent(ctx: ParserContext): ComponentWalkResult {
       if (isTypeOnlySubtree(node.type)) return SKIP;
 
       // Scopes are declared in this walk, so the template needs no second pass.
-      const nodeScope = enterNestedScopeDeclarationNode(ctx, scopeWalkState, node);
+      const nodeScope = enterNestedScopeDeclarationNode(scopeWalkState, node);
       if (nodeScope) ctx.activeScopes.push(nodeScope);
 
       if (isElementLikeType(node.type)) {
