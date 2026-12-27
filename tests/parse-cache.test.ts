@@ -457,6 +457,12 @@ describe("ParseCache.save() atomicity", () => {
 
     await expect(generateBundle(dir, true, { cache: cacheFile })).resolves.toBeDefined();
   });
+
+  test("a cache folder that can't be created doesn't fail generation", async () => {
+    writeFileSync(join(dir, "file"), "");
+
+    await expect(generateBundle(dir, true, { cache: join(dir, "file", "cache.json") })).resolves.toBeDefined();
+  });
 });
 
 describe("ParseCache.save() skips an unchanged cache", () => {

@@ -192,11 +192,11 @@ export class ParseCache {
     this.dirty = false;
     this.savedEntryCount = this.next.size;
 
-    mkdirSync(dirname(this.cacheFilePath), { recursive: true });
     const file: ParseCacheFile = { ...emptyCacheFile(), entries: Object.fromEntries(this.next) };
     const contents = JSON.stringify(file);
     const tmpPath = `${this.cacheFilePath}.${process.pid}.tmp`;
     try {
+      mkdirSync(dirname(this.cacheFilePath), { recursive: true });
       writeFileSync(tmpPath, contents);
       renameSync(tmpPath, this.cacheFilePath);
     } catch {
