@@ -503,6 +503,14 @@ describe("ComponentParser", () => {
     expect(result.props[0].type).toBe("(x?: any, ...rest: any[]) => void");
   });
 
+  test("types `new Regexp()` as the class it names, not the built-in RegExp", () => {
+    const result = parse(`<script>
+      import { Regexp } from "./regexp";
+      export let pattern = new Regexp("a");
+    </script>`);
+    expect(result.props[0].type).toBe("Regexp");
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);

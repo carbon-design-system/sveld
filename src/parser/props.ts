@@ -50,15 +50,11 @@ export function queuePendingCrossFileDefault(
 }
 
 const NEW_EXPRESSION_TYPES = new Map([
-  ["Date", "Date"],
   ["Map", "Map<any, any>"],
   ["Set", "Set<any>"],
   ["WeakMap", "WeakMap<object, any>"],
   ["WeakSet", "WeakSet<object>"],
   ["Array", "any[]"],
-  ["RegExp", "RegExp"],
-  ["Regexp", "RegExp"],
-  ["Error", "Error"],
 ]);
 
 // A cast (`as const`, `as T`, `/** @type {T} */ (value)`) wins, so the
