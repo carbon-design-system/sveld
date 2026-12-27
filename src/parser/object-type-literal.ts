@@ -41,6 +41,7 @@ export function parseObjectTypeLiteralMembers(
 
     const rawName = member.slice(0, colonIndex).trim();
     let name = rawName.replace(READONLY_MODIFIER_REGEX, "");
+    const readonly = name !== rawName;
     const type = member.slice(colonIndex + 1).trim();
     if (!type) return null;
     if (skipIndexSignatures && INDEX_SIGNATURE_REGEX.test(name)) continue;
@@ -53,7 +54,7 @@ export function parseObjectTypeLiteralMembers(
 
     if (!MEMBER_NAME_REGEX.test(name)) return null;
 
-    members.push(withReadonly ? { name, type, optional, readonly: rawName !== name } : { name, type, optional });
+    members.push(withReadonly ? { name, type, optional, readonly } : { name, type, optional });
   }
 
   return members;
