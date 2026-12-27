@@ -262,25 +262,8 @@ function addForwardedEvent(ctx: ParserContext, node: AST.OnDirective, parent: AS
 
   ctx.forwardedEvents.set(eventName, element);
 
-  const existing = ctx.events.get(eventName);
-  const description = ctx.eventDescriptions.get(eventName);
-
-  if (!existing) {
-    ctx.events.set(eventName, {
-      type: "forwarded",
-      name: eventName,
-      element,
-      description,
-      deprecated: undefined,
-      source: sourceRangeFromNode(ctx, node),
-    });
-  } else if (existing.type === "forwarded" && description && !existing.description) {
-    ctx.events.set(eventName, {
-      ...existing,
-      description,
-      source: existing.source || sourceRangeFromNode(ctx, node),
-    });
-  }
+  if (ctx.events.has(eventName)) return;
+  ctx.events.set(eventName, { type: "forwarded", name: eventName, element, source: sourceRangeFromNode(ctx, node) });
 }
 
 // `bind:this={refs[i]}` is the only member form that also types the

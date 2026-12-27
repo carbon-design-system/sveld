@@ -168,9 +168,7 @@ export interface ParserContext {
   deferredSlotBlockGenerics: Array<{ name: string; constraint: string }>;
 
   readonly events: Map<string, ComponentEvent>;
-  readonly eventDescriptions: Map<string, string | undefined>;
   readonly forwardedEvents: Map<string, ComponentInlineElement | ComponentElement>;
-  readonly jsDocEventNames: Set<string>;
   /**
    * Events a typed dispatcher declares
    * (`createEventDispatcher<{ save: ... }>()`), dispatched or not.
@@ -256,9 +254,7 @@ export function createParserContext(): ParserContext {
     cssProperties: [],
     deferredSlotBlockGenerics: [],
     events: new Map(),
-    eventDescriptions: new Map(),
     forwardedEvents: new Map(),
-    jsDocEventNames: new Set(),
     typedDispatcherEventNames: new Set(),
     explicitDefaultPropNames: new Set(),
     untypedJsDocEventNames: new Set(),
