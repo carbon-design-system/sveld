@@ -6,10 +6,9 @@ import { generateBundle } from "../src/bundle";
 import ComponentParser from "../src/ComponentParser";
 import { setQuiet } from "../src/logger";
 import type { ParsedComponent } from "../src/model";
-import { ParseCache } from "../src/parse-cache";
 import { PARSED_COMPONENT_TYPE_SCRIPT_METADATA } from "../src/parsed-component-metadata";
 import type { ComponentDocApi, ComponentDocs } from "../src/plugin";
-import type { TransformContext, WriteTsDefinitionsOptions } from "../src/writer/writer-ts-definitions";
+import type { TransformContext } from "../src/writer/writer-ts-definitions";
 import writeTsDefinitions, {
   formatTsProps,
   generatedTextCacheKey,
@@ -17,7 +16,6 @@ import writeTsDefinitions, {
   getTypeDefs,
   writeTsDefinition,
 } from "../src/writer/writer-ts-definitions";
-import { pickEmitOptions, serializeEmitOptions } from "../src/writer/writer-ts-definitions-core";
 import { mockComponentDocApi, mockParsedExport, mockParsedExports } from "./test-brands";
 
 const DEFAULT_SLOT_SNIPPET_PROP_REGEX = /default\?\s*:\s*\(\)\s*=>\s*void/;
@@ -1128,39 +1126,6 @@ describe("writeTsDefinitions", () => {
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
-  });
-});
-
-describe("serializeEmitOptions", () => {
-  test(`undefined, {}, and { format: "class" } all produce the same key`, () => {
-    const undefinedKey = serializeEmitOptions(undefined);
-    const emptyKey = serializeEmitOptions({});
-    const explicitClassKey = serializeEmitOptions({ format: "class" });
-
-    expect(emptyKey).toEqual(undefinedKey);
-    expect(explicitClassKey).toEqual(undefinedKey);
-  });
-
-  test("a different format produces a different key", () => {
-    expect(serializeEmitOptions({ format: "component" })).not.toEqual(serializeEmitOptions({ format: "class" }));
-  });
-});
-
-describe("pickEmitOptions", () => {
-  test("keeps every pure emit option, dropping writer-only fields", () => {
-    const options: WriteTsDefinitionsOptions = {
-      format: "component",
-      outDir: "./dist",
-      inputDir: "./src",
-      preamble: "// preamble\n",
-      exports: mockParsedExports({}),
-      cache: new ParseCache(path.join(process.cwd(), ".tmp-sveld-pick-emit-options-nonexistent-cache.json")),
-      resolvedPathByFilePath: new Map(),
-    };
-
-    expect(pickEmitOptions(options)).toEqual({
-      format: "component",
-    });
   });
 });
 

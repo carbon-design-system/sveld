@@ -1,6 +1,6 @@
 import type { ComponentClassMember, ComponentProp, DeprecatedValue } from "../model";
-import { getParsedComponentTypeScriptMetadata } from "../parsed-component-metadata";
-import { escapeCommentText, escapeRegExp, formatParamList } from "../parser/utils";
+import { PARSED_COMPONENT_TYPE_SCRIPT_METADATA } from "../parsed-component-metadata";
+import { containsWord, escapeCommentText, formatParamList } from "../parser/utils";
 import type { ComponentDocApi } from "../plugin";
 import { indexOfTopLevelArrow, isTupleType, splitTopLevel } from "../type-text";
 import { formatGeneratedTypeScript } from "./format-generated-ts";
@@ -14,11 +14,8 @@ const EMPTY_EVENTS = "Record<string, any>";
 const EMPTY_OBJECT = "Record<string, never>";
 
 const IDENTIFIER_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
-const CUSTOM_EVENT_REGEX = /CustomEvent/;
 // spec: a capitalized name is a component, not an HTML element.
 const COMPONENT_NAME_REGEX = /^[A-Z]/;
-const NEWLINE_REGEX = /\n/;
-const FUNCTION_TYPE_REGEX = /=>/;
 const FUNCTION_TYPE_START_REGEX = /^\s*[(<]/;
 const DESCRIPTION_DEFAULT_TAG_REGEX = /(?:^|\n)@default\b/;
 const BLANK_COMMENT_LINE_REGEX = /^([ \t]*\*) +$/gm;
@@ -107,18 +104,6 @@ export function getTypeDefs(def: Pick<ComponentDocApi, "typedefs">) {
     .join("\n\n");
 }
 
-const referencesGenericRegexCache = new Map<string, RegExp>();
-
-// Word-boundary match, so `Value` doesn't match `ValueType`.
-function referencesGeneric(propType: string, name: string): boolean {
-  let regex = referencesGenericRegexCache.get(name);
-  if (regex === undefined) {
-    regex = new RegExp(`\\b${escapeRegExp(name)}\\b`);
-    referencesGenericRegexCache.set(name, regex);
-  }
-  return regex.test(propType);
-}
-
 // perf: several sites split the same `generics[1]` per component, so a
 // last-input memo avoids re-splitting.
 let lastSplitTopLevelCommasInput: string | undefined;
@@ -143,7 +128,7 @@ function getGenericParams(generics: ComponentDocApi["generics"]): Array<{ name: 
 
 // Keeps only the generics `text` references, in declaration order.
 function computeReferencedGenerics(generics: ComponentDocApi["generics"], text: string) {
-  const referenced = getGenericParams(generics).filter(({ name }) => referencesGeneric(text, name));
+  const referenced = getGenericParams(generics).filter(({ name }) => containsWord(text, name));
 
   if (referenced.length === 0) return { declSuffix: "", refSuffix: "" };
 
@@ -502,7 +487,7 @@ const STANDARD_DOM_EVENTS = new Set([
 // A detail that already names `CustomEvent` stays as is, so
 // `@event {CustomEvent<null>}` isn't wrapped twice.
 function createDispatchedEventType(detail: string = ANY_TYPE) {
-  if (CUSTOM_EVENT_REGEX.test(detail)) return detail;
+  if (detail.includes("CustomEvent")) return detail;
   return `CustomEvent<${detail}>`;
 }
 
@@ -558,7 +543,7 @@ function generateFunctionType(prop: {
 }): string {
   const isDefaultFunctionType = prop.type === "() => any";
 
-  if (prop.type && FUNCTION_TYPE_REGEX.test(prop.type) && !isDefaultFunctionType) return prop.type;
+  if (prop.type?.includes("=>") && !isDefaultFunctionType) return prop.type;
   if (prop.params && prop.params.length > 0) {
     return `(${formatParamList(prop.params)}) => ${prop.returnType || ANY_TYPE}`;
   }
@@ -681,7 +666,7 @@ export function extendsTypeName(reference: string) {
 
 function genComponentComment(def: Pick<ComponentDocApi, "componentComment">) {
   if (!def.componentComment) return "";
-  if (!NEWLINE_REGEX.test(def.componentComment)) {
+  if (!def.componentComment.includes("\n")) {
     return formatSingleLineComment(def.componentComment.trim());
   }
   return `/*${escapeCommentText(def.componentComment)
@@ -887,30 +872,8 @@ export function exportsTypeName(moduleName: string): string {
   return `${moduleName}Exports`;
 }
 
-export function pickEmitOptions(options: WriteTsDefinitionOptions): WriteTsDefinitionOptions {
-  return {
-    format: options.format,
-  };
-}
-
-// `serializeEmitOptions` iterates the picked object instead of
-// re-listing names, so the cache key can't silently miss a field.
-const EMIT_OPTION_DEFAULTS: Record<string, unknown> = {
-  format: "class",
-};
-
-// Applies defaults, so `{}` and `{ format: "class" }` share a cache key.
-export function serializeEmitOptions(options: WriteTsDefinitionOptions | undefined): string {
-  const picked = pickEmitOptions(options ?? {});
-  const withDefaults: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(picked)) {
-    withDefaults[key] = value ?? EMIT_OPTION_DEFAULTS[key];
-  }
-  return JSON.stringify(withDefaults);
-}
-
 export function writeTsDefinition(component: ComponentDocApi, options?: WriteTsDefinitionOptions) {
-  const typeScriptMetadata = getParsedComponentTypeScriptMetadata(component);
+  const typeScriptMetadata = component[PARSED_COMPONENT_TYPE_SCRIPT_METADATA];
   const {
     moduleName,
     typedefs,

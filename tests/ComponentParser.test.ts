@@ -1,5 +1,5 @@
 import ComponentParser from "../src/ComponentParser";
-import { getParsedComponentTypeScriptMetadata } from "../src/parsed-component-metadata";
+import { PARSED_COMPONENT_TYPE_SCRIPT_METADATA } from "../src/parsed-component-metadata";
 
 describe("ComponentParser", () => {
   const diagnostics = {
@@ -45,7 +45,7 @@ describe("ComponentParser", () => {
         </script>
       `;
       const result = new ComponentParser().parseSvelteComponent(source, diagnostics);
-      expect(getParsedComponentTypeScriptMetadata(result)?.typeImportStatements).toEqual([
+      expect(result[PARSED_COMPONENT_TYPE_SCRIPT_METADATA]?.typeImportStatements).toEqual([
         'import type { C } from "./change";',
         'import type { H } from "./hover";',
       ]);
