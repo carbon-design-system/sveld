@@ -15,7 +15,7 @@ const WHITESPACE_CHAR_REGEX = /\s/;
 // A non-JSDoc comment (a `// biome-ignore` or
 // `/* istanbul ignore next */` line) doesn't detach a JSDoc block from
 // its declaration.
-export function isJsDocGap(source: string, start: number, end: number): boolean {
+function isJsDocGap(source: string, start: number, end: number): boolean {
   let index = start;
   while (index < end) {
     const char = source[index];
@@ -217,7 +217,7 @@ function parsedSourceBlock(ctx: ParserContext, comment: LeadingJSDocComment): JS
   return block?.end === comment.end ? [block] : undefined;
 }
 
-function findAdjacentJSDocComment(
+export function findAdjacentJSDocComment(
   ctx: ParserContext,
   leadingComments: unknown[] | undefined,
   nodeStart: number | undefined,

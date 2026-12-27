@@ -1,73 +1,34 @@
-import type { AST, Program } from "svelte-ast";
+import type { Program } from "svelte-ast";
 import { getPropByLocalOrPublic, type ParserContext } from "./context";
 import { recordSveldIgnore } from "./diagnostics";
-import { aliasType, getCommentTags, isJsDocGap, parseCommentText, processNodeJSDoc, typeTagDescription } from "./jsdoc";
+import {
+  aliasType,
+  findAdjacentJSDocComment,
+  getCommentTags,
+  parseCommentText,
+  processNodeJSDoc,
+  typeTagDescription,
+} from "./jsdoc";
 import { trackAdditionalTypeDependencyNode } from "./type-resolution";
-
-interface ScriptComment {
-  /** Offsets into the full component source, delimiters included. */
-  start: number;
-  end: number;
-  isJsDoc: boolean;
-}
 
 interface TopLevelDeclaration {
   name: string;
-  /**
-   * Offset of the declaration's (or, for `export`, the export statement's)
-   * first token.
-   */
-  start: number;
-}
-
-function collectBlockComments(
-  comments: AST.JSComment[],
-  source: string,
-  programStart: number,
-  programEnd: number,
-  into: ScriptComment[],
-): void {
-  for (const comment of comments) {
-    if (comment.type !== "Block" || comment.start < programStart || comment.end > programEnd) continue;
-    into.push({
-      start: comment.start,
-      end: comment.end,
-      isJsDoc: comment.end - comment.start > 4 && source.startsWith("/**", comment.start),
-    });
-  }
+  /** The declaration, or its `export` statement, which holds its comments. */
+  statement: Program["body"][number];
 }
 
 function collectTopLevelDeclarations(body: Program["body"], into: TopLevelDeclaration[]): void {
   for (const statement of body) {
-    const { start } = statement;
     const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
     if (declaration?.type === "FunctionDeclaration") {
-      if (declaration.id?.name) into.push({ name: declaration.id.name, start });
+      if (declaration.id?.name) into.push({ name: declaration.id.name, statement });
     } else if (declaration?.type === "VariableDeclaration") {
       for (const declarator of declaration.declarations) {
-        if (declarator.id.type === "Identifier" && declarator.id.name) into.push({ name: declarator.id.name, start });
+        if (declarator.id.type === "Identifier" && declarator.id.name)
+          into.push({ name: declarator.id.name, statement });
       }
     }
   }
-}
-
-// `comments` must be sorted by `end`. Only the closest JSDoc block can
-// attach, since any before it has that block in its gap.
-function findAttachedComment(comments: ScriptComment[], declStart: number, source: string): ScriptComment | undefined {
-  let low = 0;
-  let high = comments.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (comments[mid].end <= declStart) low = mid + 1;
-    else high = mid;
-  }
-
-  for (let index = low - 1; index >= 0; index--) {
-    const comment = comments[index];
-    if (!comment.isJsDoc) continue;
-    return isJsDocGap(source, comment.end, declStart) ? comment : undefined;
-  }
-  return undefined;
 }
 
 // A block without `@type` is still recorded, since a TS-annotated
@@ -76,30 +37,21 @@ function buildVariableJsDocTable(ctx: ParserContext): NonNullable<ParserContext[
   const table: NonNullable<ParserContext["variableInfoCache"]> = new Map();
   if (!ctx.source) return table;
 
-  const allComments: ScriptComment[] = [];
   const allDeclarations: TopLevelDeclaration[] = [];
-  const comments = ctx.parsed?.comments ?? [];
-
   for (const script of [ctx.parsed?.module, ctx.parsed?.instance]) {
-    const program = script?.content;
-    if (!program) continue;
-
-    collectBlockComments(comments, ctx.source, program.start, program.end, allComments);
-    collectTopLevelDeclarations(program.body, allDeclarations);
+    if (script) collectTopLevelDeclarations(script.content.body, allDeclarations);
   }
 
-  allComments.sort((a, b) => a.end - b.end);
-
-  for (const declaration of allDeclarations) {
-    const comment = findAttachedComment(allComments, declaration.start, ctx.source);
+  for (const { name, statement } of allDeclarations) {
+    const comment = findAdjacentJSDocComment(ctx, statement.leadingComments, statement.start);
     if (!comment) continue;
 
     const parsed = parseCommentText(ctx, ctx.source.slice(comment.start, comment.end));
     const { type: typeTag, description, ignore: ignoreCodes, internal } = getCommentTags(parsed);
-    if (ignoreCodes.length > 0) recordSveldIgnore(ctx, "context-any-type", declaration.name, ignoreCodes);
+    if (ignoreCodes.length > 0) recordSveldIgnore(ctx, "context-any-type", name, ignoreCodes);
     if (!typeTag && !description && !internal) continue;
 
-    table.set(declaration.name, {
+    table.set(name, {
       type: typeTag ? aliasType(typeTag.type) : undefined,
       description: description || (typeTag && typeTagDescription(typeTag)),
       internal: internal || undefined,

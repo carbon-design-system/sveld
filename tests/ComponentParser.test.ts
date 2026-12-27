@@ -433,6 +433,16 @@ describe("ComponentParser", () => {
     expect(result.props).toHaveLength(0);
   });
 
+  test("a JSDoc block ending one line doesn't describe the variable on the next", () => {
+    const result = parse(`<script>
+      import { setContext } from "svelte";
+      let a = 1; /** the count */
+      let b = 2;
+      setContext("k", { b });
+    </script>`);
+    expect(result.contexts?.[0].properties).toEqual([{ name: "b", type: "number", optional: false }]);
+  });
+
   describe("@generics/@template JSDoc tags", () => {
     test("warns when both @generics and @template declare the same name", () => {
       const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
