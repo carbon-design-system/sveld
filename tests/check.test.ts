@@ -4,6 +4,7 @@ import path from "node:path";
 import { version as svelteVersion } from "svelte/package.json";
 import { name as packageName, version as packageVersion } from "../package.json";
 import { diffApiDocuments, formatCheckReport, formatCheckReportJson, runCheck } from "../src/check";
+import type { EntryExports } from "../src/parse-entry-exports";
 import type { ComponentDocApi, ComponentDocs } from "../src/plugin";
 import type { ComponentApiDocument } from "../src/writer/document-model";
 import { makeProp, mockComponentDocApi } from "./test-brands";
@@ -1047,6 +1048,40 @@ describe("runCheck", () => {
     expect(result.changes).toContainEqual(
       expect.objectContaining({ component: "Button", kind: "prop", name: "href", bump: "major" }),
     );
+  });
+
+  test("diffs the entry barrel's exports, unless they aren't documented", async () => {
+    const snapshotFile = path.join(tempDir, "COMPONENT_API.json");
+    const entry = (name: string, overrides: Partial<EntryExports[number]> = {}): EntryExports[number] => ({
+      name,
+      kind: "const",
+      isTypeOnly: false,
+      ...overrides,
+    });
+    const exports = [
+      entry("VERSION"),
+      entry("clamp", { kind: "function", type: "(n: number) => number" }),
+      entry("Size", { kind: "type", type: '"sm" | "lg"', isTypeOnly: true }),
+      entry("same", { type: "number" }),
+    ];
+    writeFileSync(snapshotFile, JSON.stringify({ ...document([]), exports }));
+
+    const { changes } = await runCheck(new Map(), snapshotFile, {
+      entryExports: [
+        entry("clamp", { kind: "function", type: "(n: number, max?: number) => number" }),
+        entry("Size", { kind: "type", type: '"sm" | "md" | "lg"', isTypeOnly: true }),
+        entry("same", { kind: "let", type: "number" }),
+        entry("extra"),
+      ],
+    });
+    expect(changes.map(({ kind, name, bump }) => [kind, name, bump])).toEqual([
+      ["entryExport", "extra", "minor"],
+      ["entryExport", "VERSION", "major"],
+      ["entryExport", "clamp", "minor"],
+      ["entryExport", "Size", "major"],
+    ]);
+
+    expect((await runCheck(new Map(), snapshotFile)).changes).toEqual([]);
   });
 
   test("skips diffing when the snapshot schemaVersion does not match", async () => {

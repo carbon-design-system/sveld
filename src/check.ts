@@ -46,14 +46,24 @@ export type CheckLevel = "major" | "minor" | "patch";
 /** One API diff between the committed snapshot and the current parse. */
 export interface ApiChange {
   /**
-   * Component `moduleName` this change belongs to, or `"*"` for
-   * document-wide notices.
+   * Component `moduleName` this change belongs to, or `"*"` for the entry
+   * barrel's own exports and document-wide notices.
    */
   component: string;
-  kind: "component" | "prop" | "moduleExport" | "event" | "slot" | "context" | "typedef" | "shape" | "schema";
+  kind:
+    | "component"
+    | "prop"
+    | "moduleExport"
+    | "event"
+    | "slot"
+    | "context"
+    | "typedef"
+    | "shape"
+    | "entryExport"
+    | "schema";
   /**
-   * Prop, event, slot, context key, typedef, or shape-field name,
-   * when applicable.
+   * Prop, event, slot, context key, typedef, shape-field, or entry export
+   * name, when applicable.
    */
   name?: string;
   /**
@@ -744,6 +754,36 @@ function diffComponent(
   ];
 }
 
+// `const`, `let` and `var` are the same to an importer.
+const VARIABLE_KINDS = new Set(["const", "let", "var"]);
+
+// An export is read, and a type may be written as well.
+function diffEntryExports(oldExports: EntryExports, newExports: EntryExports): ApiChange[] {
+  const changes: ApiChange[] = [];
+  const push = changeRecorder(changes, "*", "entryExport", "entry export");
+  const { added, removed, common } = matchByKey(oldExports, newExports, (entry) => entry.name);
+
+  for (const [name] of added) push(name, "minor", "added");
+  for (const name of removed) push(name, "major", "removed");
+
+  for (const [name, oldExport, newExport] of common) {
+    const bothVariables = VARIABLE_KINDS.has(oldExport.kind) && VARIABLE_KINDS.has(newExport.kind);
+    if (oldExport.kind !== newExport.kind && !bothVariables) {
+      push(name, "major", `changed from \`${oldExport.kind}\` to \`${newExport.kind}\``);
+      continue;
+    }
+    if (oldExport.isTypeOnly !== newExport.isTypeOnly) {
+      push(name, newExport.isTypeOnly ? "major" : "minor", `became ${newExport.isTypeOnly ? "type-only" : "a value"}`);
+    }
+    let bump = classifyTypeChange(oldExport.type, newExport.type, { readOnly: true });
+    if (newExport.isTypeOnly) bump = maxBump(bump, classifyTypeChange(oldExport.type, newExport.type));
+    if (bump === "none") continue;
+    push(name, bump, `type changed from \`${oldExport.type ?? "unknown"}\` to \`${newExport.type ?? "unknown"}\``);
+  }
+
+  return changes;
+}
+
 /**
  * Diffs two `COMPONENT_API.json` documents and assigns a semver bump to
  * each change.
@@ -775,6 +815,7 @@ export function diffApiDocuments(previous: ComponentApiDocument, next: Component
     changes.push(...diffComponent(oldComponent, newComponent, typedefUsesOnce));
   }
 
+  changes.push(...diffEntryExports(previous.exports ?? [], next.exports ?? []));
   return changes;
 }
 
@@ -805,7 +846,10 @@ async function readSnapshot(snapshotFile: string): Promise<unknown> {
 }
 
 export interface RunCheckOptions {
-  /** Entry-barrel exports when `documentExports` is on. */
+  /**
+   * Entry-barrel exports when `documentExports` is on. When absent, the
+   * snapshot's aren't compared.
+   */
   entryExports?: EntryExports;
 }
 
@@ -857,7 +901,7 @@ export async function runCheck(
   }
 
   const next = buildComponentApiDocument(components, { entryExports: options.entryExports });
-  const changes = diffApiDocuments(previous, next);
+  const changes = diffApiDocuments(options.entryExports ? previous : { ...previous, exports: undefined }, next);
 
   return { snapshotExists: true, snapshotFile, changes, bump: highestBump(changes) };
 }
