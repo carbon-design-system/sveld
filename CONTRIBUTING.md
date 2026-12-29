@@ -139,6 +139,26 @@ Name cases after the behavior under test, grouping by feature prefix to match th
 
 [`schema/component-api.schema.json`](schema/component-api.schema.json) is the published JSON Schema for `COMPONENT_API.json`, and [`component-api-schema.test.ts`](tests/component-api-schema.test.ts) asserts the schema and real output stay in lockstep. **When you add or rename a field on a prop/slot/event/typedef/context** (for example a new `typeSource` value or a prop metadata field), update the schema and that test in the same change.
 
+### Checks against an independent answer
+
+A fixture records what sveld printed, so it can't say whether that was right. These tests compare sveld with something that knows the answer instead, over a table of inputs:
+
+| Test | Compares sveld with |
+| --- | --- |
+| [`inferred-types`](tests/inferred-types.test.ts) | TypeScript's type for the same value, in every place a type is read from one |
+| [`named-types`](tests/named-types.test.ts) | TypeScript, on whether each type the `.d.ts` names is declared in it |
+| [`consumer-types`](tests/consumer-types.test.ts) | TypeScript, on code that uses the generated component |
+| [`check-types`](tests/check-types.test.ts) | TypeScript's assignability, for the bump `--check` reports |
+| [`module-semantics`](tests/module-semantics.test.ts) | Bun's exports of the same barrel, and TypeScript's path resolution |
+| [`imported-values`](tests/imported-values.test.ts) | The same value declared in the component, and TypeScript's type for each entry export |
+| [`spellings`](tests/spellings.test.ts) | Other ways to write the same prop, event, slot or context, alone and beside each other |
+| [`equivalent-source`](tests/equivalent-source.test.ts) | Every fixture rewritten in a way that changes nothing |
+| [`jsdoc-text`](tests/jsdoc-text.test.ts), [`names-and-text`](tests/names-and-text.test.ts) | The text and names as written |
+| [`output-agreement`](tests/output-agreement.test.ts) | The JSON, the `.d.ts` and the Markdown with each other |
+| [`build-paths`](tests/build-paths.test.ts), [`entry-points`](tests/entry-points.test.ts) | A fresh build with a cached or watched one, and the CLI with the config file, the API and the plugin |
+
+When you fix a bug, first add its input to one of these tables. If the row fails, that's the regression test, and it covers every other column too.
+
 ### Adding a diagnostic
 
 A new diagnostic kind touches several places. Change them in one commit:
