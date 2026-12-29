@@ -69,6 +69,8 @@ It runs on Node 22 or later, or Bun, and parses Svelte 3, 4 and 5, runes include
 npm i -D sveld
 ```
 
+Point `svelte` in `package.json` at your library's entry:
+
 ```json
 {
   "svelte": "./src/index.js"
