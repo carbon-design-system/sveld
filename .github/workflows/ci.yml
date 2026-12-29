@@ -107,4 +107,4 @@ jobs:
         if: matrix.os == 'macos-15' && github.ref == 'refs/heads/main'
         env:
           deploy_url: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: curl "$deploy_url"
+        run: curl --fail --silent --show-error --retry 3 "$deploy_url"
