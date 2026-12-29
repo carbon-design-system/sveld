@@ -4,6 +4,7 @@
  * the whole component, and build the {@link ParsedComponent}.
  */
 import { type CallExpression, isValidType as isOneType } from "svelte-ast";
+import { isIdentifier } from "../ast-guards";
 import { getElementByTag } from "../element-tag-map";
 import type {
   ComponentContext,
@@ -32,12 +33,12 @@ import {
   dispatchDetailText,
   findDispatcherArgument,
 } from "./events";
-import { resolveConstInitializer } from "./props";
+import { castType, literalType, resolveConstInitializer } from "./props";
 import { accumulateGeneric, parseGenericsAttribute } from "./generics";
 import { normalizeRunesCallbackProps, registerTypedDispatcherEvents } from "./runes-props";
 import { DEFAULT_SLOT_NAME } from "./slots";
 import { sourceForExpression, sourceRangeFromNode, sourceRangeFromOffsets } from "./source-position";
-import { buildPendingCrossFileCandidates, buildTypeScriptMetadata } from "./type-resolution";
+import { buildPendingCrossFileCandidates, buildTypeScriptMetadata, trackTypeText } from "./type-resolution";
 import { containsWord, escapeRegExp } from "./utils";
 import { importedBindingByName, importedCalleeBinding } from "./value-imports";
 
@@ -412,6 +413,43 @@ function replaceInvalidTypes(
   }
 }
 
+function trackJsDocTypes(
+  ctx: ParserContext,
+  {
+    props,
+    moduleExports,
+    events,
+    slots,
+    typedefs,
+    contexts,
+  }: Pick<ParsedComponent, "props" | "moduleExports" | "events" | "slots" | "typedefs"> & {
+    contexts: ComponentContext[];
+  },
+) {
+  for (const { type } of [...props, ...moduleExports, ...typedefs]) trackTypeText(ctx, type);
+  for (const event of events) if (event.type === "dispatched") trackTypeText(ctx, event.detail);
+  for (const { slot_props } of slots) trackTypeText(ctx, slot_props);
+  for (const { type, properties } of [...contexts, ...ctx.pendingContextKeyCandidates]) {
+    trackTypeText(ctx, type);
+    for (const property of properties) trackTypeText(ctx, property.type);
+  }
+}
+
+// The type of a variable or function in the component's scripts, as
+// `typeof` reads it; undefined for any other name.
+function localValueType(ctx: ParserContext, name: string): string | undefined {
+  const scalar = resolveConstInitializer(ctx, name);
+  if (scalar && SCALAR_NODE_TYPES.has(scalar.type) && !ctx.explicitVariableTypesByName.has(name)) {
+    return castType(ctx, scalar) ?? literalType(scalar, "literal") ?? "any";
+  }
+  const isLocal =
+    ctx.funcDecls.has(name) ||
+    ctx.vars.values().some(({ declarations }) => declarations.some(({ id }) => isIdentifier(id) && id.name === name));
+  return isLocal ? (componentDetailTypeSource(ctx).variableType(name) ?? "any") : undefined;
+}
+
+const SCALAR_NODE_TYPES = new Set(["Literal", "TemplateLiteral", "UnaryExpression"]);
+
 /** A call that passes a dispatcher to a function sveld can't read. */
 interface UnfollowableEscape {
   call: CallExpression;
@@ -707,6 +745,7 @@ export function finalizeComponent(ctx: ParserContext, walk: ComponentWalkResult)
   recordUnknownPropTypes(ctx, props);
   recordBindThisTypeMismatches(ctx, props, tagTypes);
   replaceInvalidTypes(ctx, { props, moduleExports, events, slots, typedefs, contexts });
+  trackJsDocTypes(ctx, { props, moduleExports, events, slots, typedefs, contexts });
 
   const unfollowableEscapes = queueDispatcherEscapes(ctx, walk);
   recordOrphanJsDocEvents(ctx, dispatchedEvents, unfollowableEscapes);
@@ -748,7 +787,7 @@ export function finalizeComponent(ctx: ParserContext, walk: ComponentWalkResult)
     diagnostics: ctx.diagnosticRecords.slice(),
   };
 
-  const typeScriptMetadata = buildTypeScriptMetadata(ctx);
+  const typeScriptMetadata = buildTypeScriptMetadata(ctx, (name) => localValueType(ctx, name));
   if (typeScriptMetadata) parsedComponent[PARSED_COMPONENT_TYPE_SCRIPT_METADATA] = typeScriptMetadata;
   if (ctx.propIgnoreCodes.size > 0) {
     parsedComponent[PARSED_COMPONENT_PROP_IGNORES] = Object.fromEntries(ctx.propIgnoreCodes);

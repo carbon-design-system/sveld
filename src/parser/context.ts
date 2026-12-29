@@ -130,6 +130,8 @@ export interface ParserContext {
    * dependencies the `.d.ts` still needs.
    */
   readonly additionalTypeDependencyNodes: TSNode[];
+  /** Names an emitted type reads with `typeof`, which the `.d.ts` must declare. */
+  readonly typeQueryNames: Set<string>;
   /**
    * Imports the `.d.ts` needs that no type node names, like a component a
    * prop is `bind:this`'d to.
@@ -240,6 +242,7 @@ export function createParserContext(): ParserContext {
     typeImportBindingsByLocalName: new Map(),
     localTypeDeclarationsByName: new Map(),
     additionalTypeDependencyNodes: [],
+    typeQueryNames: new Set(),
     additionalImportedTypes: new Map(),
     wholePropsLocals: new Set(),
     restPropLocals: new Set(),
