@@ -262,26 +262,33 @@ const EXPORTS: Record<string, { declared: string; kind: string }> = {
   "an interface": { declared: `interface x { id: string }`, kind: "interface" },
 };
 
+/** Has an `export default` form, and isn't overloaded. */
+const DEFAULT_EXPORTABLE_REGEX = /^(?:(?:async )?function|class|interface) (?!.*\n)/;
+
 /** Ways an entry can export what `./values` declares as `x`. */
-const REEXPORTS: Record<string, { files?: Record<string, string>; code: string }> = {
+const REEXPORTS: Record<string, { files?: (declared: string) => Record<string, string>; code: string }> = {
   "a named re-export": { code: `export { x } from "./values";` },
   "a star re-export": { code: `export * from "./values";` },
   "an import, then an export": { code: `import { x } from "./values";\nexport { x };` },
   "an export, then an import": { code: `export { x };\nimport { x } from "./values";` },
   "a renamed round trip": {
-    files: { "barrel.ts": `export { x as y } from "./values";\n` },
+    files: () => ({ "barrel.ts": `export { x as y } from "./values";\n` }),
     code: `export { y as x } from "./barrel";`,
   },
   "a default round trip": {
-    files: { "barrel.ts": `export { x as default } from "./values";\n` },
+    files: () => ({ "barrel.ts": `export { x as default } from "./values";\n` }),
     code: `export { default as x } from "./barrel";`,
   },
   "its default export": {
-    files: { "own.ts": `import { x } from "./values";\nexport default x;\n` },
+    files: (declared) => ({
+      "own.ts": DEFAULT_EXPORTABLE_REGEX.test(declared)
+        ? `export default ${declared}\n`
+        : `import { x } from "./values";\nexport default x;\n`,
+    }),
     code: `export { default as x } from "./own";`,
   },
   "a nested barrel": {
-    files: { "lib/index.ts": `export * from "./deep";\n`, "lib/deep.ts": `export * from "../values";\n` },
+    files: () => ({ "lib/index.ts": `export * from "./deep";\n`, "lib/deep.ts": `export * from "../values";\n` }),
     code: `export * from "./lib";`,
   },
 };
@@ -298,7 +305,7 @@ describe("the entry's docs say what TypeScript says it exports", () => {
     const checks: string[] = [];
     for (const [i, { name, form }] of entries.entries()) {
       const files = inFolder(`e${i}`, {
-        ...REEXPORTS[form].files,
+        ...REEXPORTS[form].files?.(EXPORTS[name].declared),
         "values.ts": `export ${EXPORTS[name].declared}\n`,
         "index.ts": `${REEXPORTS[form].code}\n`,
       });

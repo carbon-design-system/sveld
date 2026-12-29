@@ -14,6 +14,7 @@ const PROJECT: Record<string, string> = {
 export * from "./forms";
 export { SIZE } from "./constants.js";
 export { default as Panel } from "./Panel.svelte";
+export { default as Plain } from "./Plain.svelte";
 `,
   "constants.js": `export const SIZE = "md";
 export const KEY = "theme";
@@ -58,6 +59,7 @@ export { SIZE as FIELD_SIZE } from "../constants.js";
   setContext(SYMBOL, { open });
 </script>
 `,
+  "Plain.svelte": "<script>export let plain = 1;</script>\n",
   "Unlisted.svelte": "<script>export let unlisted = 1;</script>\n",
 };
 

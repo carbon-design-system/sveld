@@ -681,6 +681,19 @@ const FACTS: Record<string, Fact> = {
       },
     },
   },
+  "props named like a type parameter": {
+    read: (api) => ["kind", "map"].map((name) => compact(api.props.find((item) => item.name === name)?.type)),
+    expected: [`"T" | "U"`, "{T: number}"],
+    spellings: {
+      inline: runes(`let { kind, map }: { kind: "T" | "U"; map: { T: number } } = $props();`),
+      "a generic interface": runes(
+        `interface Named<T> { kind: "T" | "U"; map: { T: T } }\nlet { kind, map }: Named<number> = $props();`,
+      ),
+      "a generic type": runes(
+        `type Named<T> = { kind: "T" | "U"; map: { T: T } };\nlet { kind, map }: Named<number> = $props();`,
+      ),
+    },
+  },
   "an untyped prop": {
     read: (api) => {
       const found = api.props.find((item) => item.name === "bare");
@@ -757,7 +770,13 @@ describe("reads the same beside", () => {
 
 describe("--check", () => {
   /** `--check` treats any new type parameter or base interface as breaking. */
-  const BREAKS_WHEN_ADDED = new Set(["a required prop", "an untyped prop", "a generic prop", "an extended interface"]);
+  const BREAKS_WHEN_ADDED = new Set([
+    "a required prop",
+    "props named like a type parameter",
+    "an untyped prop",
+    "a generic prop",
+    "an extended interface",
+  ]);
   /** Neither changes what a consumer can write. */
   const UNSEEN = new Set(["a hidden prop", "a hidden context", "a component comment"]);
   /** Written another way, these say something else: a typedef is exported and an interface isn't. */
