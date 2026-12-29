@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { parse } from "node:path";
+import { dirname } from "node:path";
 
 export default class Writer {
   private readonly ensuredDirs = new Set<string>();
@@ -17,7 +17,7 @@ export default class Writer {
       // Missing or unreadable: write it.
     }
 
-    const dir = parse(filePath).dir;
+    const dir = dirname(filePath);
     if (!this.ensuredDirs.has(dir)) {
       await mkdir(dir, { recursive: true });
       this.ensuredDirs.add(dir);
