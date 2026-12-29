@@ -1,6 +1,11 @@
 import type { ParsedExports } from "./parse-exports";
 import { SVELTE_EXT_REGEX } from "./path";
 
+const IDENTIFIER_REGEX = /^[A-Za-z_$][\w$]*$/;
+
+/** `export { x as "a-b" }` keeps its quotes. */
+const exportName = (name: string) => (IDENTIFIER_REGEX.test(name) ? name : JSON.stringify(name));
+
 export function createExports(parsed_exports: ParsedExports): string {
   const groupedBySource = new Map<string, Array<{ id: string; exportee: ParsedExports[string] }>>();
   const exportStatements: string[] = [];
@@ -37,18 +42,20 @@ export function createExports(parsed_exports: ParsedExports): string {
       }
 
       if (exportee.imported === "*") {
-        ownStatements.push(`export * as ${id} from "${source}";`);
+        ownStatements.push(`export * as ${exportName(id)} from "${source}";`);
       } else if (exportee.default) {
         if (exportee.mixed) {
-          ownStatements.push(`export { default as ${id} } from "${source}";`);
+          ownStatements.push(`export { default as ${exportName(id)} } from "${source}";`);
           ownStatements.push(`export { default } from "${source}";`);
         } else {
-          defaultAsExports.push(`default as ${id}`);
+          defaultAsExports.push(`default as ${exportName(id)}`);
         }
       } else if (isSvelteFile && !hasMixedExports) {
-        defaultAsExports.push(`default as ${id}`);
+        defaultAsExports.push(`default as ${exportName(id)}`);
       } else {
-        namedExports.push(exportee.imported === undefined ? id : `${exportee.imported} as ${id}`);
+        namedExports.push(
+          exportee.imported === undefined ? exportName(id) : `${exportName(exportee.imported)} as ${exportName(id)}`,
+        );
       }
     }
 
