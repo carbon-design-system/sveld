@@ -363,7 +363,7 @@ export interface ComponentProp {
   /** Public prop name; `"*"` for a bare `export * from "..."`. */
   name: string;
   /**
-   * `"let"` (required), `"const"` (default), or `"function"`. `"re-export"`
+   * How it's declared: `"let"`, `"const"`, or `"function"`. `"re-export"`
    * is module-export only: `export { x } from "..."`, `export * from "..."`,
    * or `export { x }` of an imported binding, written to the `.d.ts` as-is.
    * `"class"` is module-export only too: a class the module script declares,
@@ -423,7 +423,10 @@ export interface ComponentProp {
    */
   isFunction: boolean;
   isFunctionDeclaration: boolean;
-  /** True when declared with `let` and no default. */
+  /**
+   * True when declared with `let` and no default. A runes prop that is
+   * `$bindable()` or has an optional type isn't required either.
+   */
   isRequired: boolean;
   /**
    * True when the prop is mutated locally (legacy, inferred from assignment/
