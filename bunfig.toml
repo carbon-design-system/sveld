@@ -33,6 +33,7 @@ ignorePatterns = ["tests/e2e/cli-crash/**"]
   { selector = "UnaryExpression[operator='delete'] > MemberExpression[computed=false]:not([object.object.name='process'][object.property.name='env'])", message = "Avoid the delete operator; assign undefined or rebuild the object." },
   { selector = "CallExpression[callee.name='require']", message = "Use ESM imports in place of require()." },
   { selector = "MemberExpression[object.name='module'][property.name='exports']", message = "Use ESM exports in place of module.exports." },
+  { selector = "CallExpression[callee.property.name='localeCompare']", message = "Sort with compareText: localeCompare orders by the machine's locale." },
   { selector = "ExportAllDeclaration", message = "Export names explicitly instead of re-exporting everything." },
   { selector = "ImportDeclaration[importKind!='type'] > ImportNamespaceSpecifier", message = "Import names explicitly instead of a namespace." },
   { selector = ":function Literal[regex]:not([regex.flags=/[gy]/])", message = "Hoist the regular expression to the top level so it compiles once." },
