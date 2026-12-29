@@ -147,17 +147,22 @@ export class Project {
   }
 
   /**
-   * A change to the entry barrel re-reads its exports; under `glob`, new
-   * component files are picked up. A non-`.svelte` file only re-parses the
-   * components the cross-file pass read it for. Must follow a {@link build}.
+   * A change to any module re-reads the entry barrel's exports, which can
+   * come through it; under `glob`, new component files are picked up. A
+   * non-`.svelte` file only re-parses the components the cross-file pass
+   * read it for. Must follow a {@link build}.
    */
   async update(changedFilePaths: string[]): Promise<ProjectUpdate> {
     const changed = new Set(changedFilePaths.map((path) => resolve(path)));
+    // Before the listings below are cleared, so these are the files the last
+    // build couldn't find.
+    const hasNewFile = Array.from(changed).some((path) => !this.graph.exists(path));
     // Also clears directory listings, so imports resolve against added files.
     this.graph.invalidate(...changed);
     if (changed.size === 0) return { result: this.assemble(), reparsed: [] };
 
-    const added = this.entryFile !== null && changed.has(this.entryFile) ? await this.recollect() : [];
+    const changedModule = Array.from(changed).some((path) => !SVELTE_EXT_REGEX.test(path));
+    const added = this.entryFile !== null && changedModule ? await this.recollect() : [];
     if (this.glob) {
       const { rootDir, exports, allComponentEntries, resolveComponentFilePath } = this.collected;
       mergeGlobbedComponents(
@@ -181,9 +186,10 @@ export class Project {
 
     // A parse reads only its own file, so a component that `@extends` or
     // `import()`s a changed file keeps its parse: the checks that read the
-    // target run on every result.
+    // target run on every result. A new file can be the one an import didn't
+    // resolve to before.
     const readers = Array.from(this.records).flatMap(([path, { crossFileReads }]) =>
-      crossFileReads?.some((module) => changed.has(module)) ? [path] : [],
+      crossFileReads && (hasNewFile || crossFileReads.some((module) => changed.has(module))) ? [path] : [],
     );
     const affected = new Set([
       ...Array.from(changed).filter((path) => SVELTE_EXT_REGEX.test(path)),
