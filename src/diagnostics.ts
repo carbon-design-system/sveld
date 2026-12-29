@@ -43,8 +43,8 @@ import type { ParsedComponent, SourceRange } from "./model";
  *   literal couldn't be resolved; widened to `Record<string, any>`.
  * - `export-unresolved`: a named export specifier couldn't be resolved to
  *   a local declaration (instance script), or to a local declaration or
- *   value import (module script); or an exported class, which isn't
- *   documented.
+ *   value import (module script); or a class exported from the instance
+ *   script, which can't be a prop.
  * - `module-export-conflict`: a `<script context="module">` export
  *   collides with the component's default export or a generated type name;
  *   the export is skipped or may not type-check.
