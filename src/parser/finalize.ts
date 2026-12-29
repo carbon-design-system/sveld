@@ -32,6 +32,7 @@ import {
   dispatchDetailText,
   findDispatcherArgument,
 } from "./events";
+import { resolveConstInitializer } from "./props";
 import { accumulateGeneric, parseGenericsAttribute } from "./generics";
 import { normalizeRunesCallbackProps, registerTypedDispatcherEvents } from "./runes-props";
 import { DEFAULT_SLOT_NAME } from "./slots";
@@ -111,7 +112,12 @@ function resolveDispatchedEvents(ctx: ParserContext, walk: ComponentWalkResult):
   for (const callee of walk.callees) {
     if (!dispatcherNames.has(callee.name) || callee.arguments.length === 0) continue;
     const eventNames: DispatchEventNames = { names: [], patterns: [], dynamic: false };
-    collectDispatchEventNames(callee.arguments[0], eventNames);
+    const [nameArgument] = callee.arguments;
+    const constant =
+      nameArgument?.type === "Identifier" && !callee.nestedBoundDetailNames?.has(nameArgument.name)
+        ? resolveConstInitializer(ctx, nameArgument.name)
+        : undefined;
+    collectDispatchEventNames(constant ?? nameArgument, eventNames);
     namePatterns.push(...eventNames.patterns);
     dynamicName ||= eventNames.dynamic;
     if (eventNames.names.length === 0) continue;
