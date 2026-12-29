@@ -113,7 +113,7 @@ export class MarkdownDocument {
   }
 
   public end(): string {
-    const source = this.sourceParts.join("");
+    const { source } = this;
     if (!this.hasToC) return source;
 
     const at = source.indexOf(TOC_PLACEHOLDER);
