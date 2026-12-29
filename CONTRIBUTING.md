@@ -95,7 +95,7 @@ Most feature work and bug fixes land in [`src/parser/*.ts`](src/parser) (the pha
 - **Use `node:` import specifiers.** `unicorn/prefer-node-protocol` is an error: `import { join } from "node:path"`, not `"path"`.
 - **No barrel re-exports, namespace imports, or import cycles.** `export *`, namespace imports and `import/no-cycle` are errors. Export named bindings explicitly (see [`index.ts`](src/index.ts)).
 - **No `await` inside loops and no `Array#forEach`.** `no-await-in-loop` and `unicorn/no-array-for-each` are errors. Build the work and `await Promise.all(...)`, or use a `for...of` with the awaits hoisted; use `for...of` / `map` instead of `forEach`.
-- **ESM only in `src/`.** `require()` and `module.exports` are errors. The lone exception is [`cli.js`](cli.js), the published bin shim, which is overridden in `bunfig.toml`.
+- **ESM only.** `require()` and `module.exports` are errors, in the published bin launcher ([`scripts/cli-launcher.js`](scripts/cli-launcher.js)) too.
 - **No parameter reassignment, default params last.** `no-param-reassign`, `@typescript-eslint/default-param-last`.
 - Document non-obvious parser and build logic with a short comment explaining _why_ (see the bundling notes in [`scripts/build.ts`](scripts/build.ts) and the regex docblocks in `src/parser/`). Skip comments that restate the code.
 
