@@ -1,7 +1,14 @@
 import type { FunctionDeclaration, Program, VariableDeclaration } from "svelte-ast";
 import { getPropByLocalOrPublic, type ParserContext } from "./context";
 import { recordSveldIgnore } from "./diagnostics";
-import { aliasType, findAdjacentJSDocComment, getCommentTags, parseCommentText, typeTagDescription } from "./jsdoc";
+import {
+  aliasType,
+  findAdjacentJSDocComment,
+  getCommentTags,
+  isComponentLevelBlock,
+  parseCommentText,
+  typeTagDescription,
+} from "./jsdoc";
 import { processNodeJSDoc } from "./node-jsdoc";
 import { functionDeclarationInScope, isBoundInNestedScope, variableDeclarationsInScope } from "./scopes";
 import { trackAdditionalTypeDependencyNode } from "./type-resolution";
@@ -42,6 +49,7 @@ function buildVariableJsDocTable(ctx: ParserContext): NonNullable<ParserContext[
     if (!comment) continue;
 
     const parsed = parseCommentText(ctx, ctx.source.slice(comment.start, comment.end));
+    if (isComponentLevelBlock(parsed)) continue;
     const { type: typeTag, description, ignore: ignoreCodes, internal } = getCommentTags(parsed);
     if (ignoreCodes.length > 0) recordSveldIgnore(ctx, "context-any-type", name, ignoreCodes);
     if (!typeTag && !description && !internal) continue;

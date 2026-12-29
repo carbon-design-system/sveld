@@ -365,11 +365,15 @@ function paramsWithNestedMembers(paramTags: JSDocTag[]): ComponentPropParam[] {
     });
 }
 
+export function isComponentLevelBlock(comment: ReturnType<typeof parseCommentText>): boolean {
+  return comment[0]?.tags.some(({ tag }) => COMPONENT_LEVEL_TAGS.has(tag)) ?? false;
+}
+
 function processJSDocComment(ctx: ParserContext, jsdocComment: LeadingJSDocComment): NodeJsDoc | undefined {
   const comment = parsedSourceBlock(ctx, jsdocComment) ?? parseCommentText(ctx, formatComment(jsdocComment.value));
   // A block declaring component-level items (`@slot`, `@event`, `@typedef`,
   // ...) documents the component, not the declaration below it.
-  if (comment[0]?.tags.some(({ tag }) => COMPONENT_LEVEL_TAGS.has(tag))) return undefined;
+  if (isComponentLevelBlock(comment)) return undefined;
   const tags = getCommentTags(comment);
 
   const params = tags.param.length > 0 ? paramsWithNestedMembers(tags.param) : undefined;
