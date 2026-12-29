@@ -223,14 +223,14 @@ export class TypeResolver {
       const project = await snapshot.getDefaultProjectForFile(examples[0].file);
       if (!project) return results;
 
-      await Promise.all(
+      const checked = await Promise.all(
         examples.map(async ({ filePath, source, file }) => {
           const [syntactic, semantic] = await Promise.all([
             project.program.getSyntacticDiagnostics(file),
             project.program.getSemanticDiagnostics(file),
           ]);
           const diagnostics = [...syntactic, ...semantic];
-          if (diagnostics.length === 0) return;
+          if (diagnostics.length === 0) return undefined;
 
           const content = this.overlay.get(file) ?? "";
           const message = diagnostics
@@ -239,11 +239,15 @@ export class TypeResolver {
             .map((entry) => `Line ${entry.line}: ${entry.text}`)
             .join("\n");
 
-          const list = results.get(filePath) ?? [];
-          list.push({ id: source.id, name: source.name, message });
-          results.set(filePath, list);
+          return { filePath, failure: { id: source.id, name: source.name, message } };
         }),
       );
+      for (const example of checked) {
+        if (example === undefined) continue;
+        const failures = results.get(example.filePath) ?? [];
+        failures.push(example.failure);
+        results.set(example.filePath, failures);
+      }
     } finally {
       await snapshot.dispose?.();
     }

@@ -95,6 +95,38 @@ describe("TypeResolver API versions", () => {
     expect(calls.options?.runExternalCode).toBe(true);
   });
 
+  test("reports failing examples in source order, whichever check finishes first", async () => {
+    const program = {
+      getSyntacticDiagnostics: async (file: string) => {
+        if (file.includes("prop_first")) await Bun.sleep(5);
+        return [{ pos: 0, text: "Unexpected token." }];
+      },
+      getSemanticDiagnostics: async () => [],
+    };
+    class API {
+      async createSnapshot() {
+        return { getDefaultProjectForFile: async () => ({ program }) };
+      }
+    }
+    const created = await TypeResolver.create(FIXTURE_DIR, {
+      importTs: async () => ({ installed: true, version: "7.1.0", module: { API } }),
+    });
+    if (!created.ok) throw new Error(created.message);
+    const example = { type: "string", code: "value", kind: "compile" as const };
+    const failures = await created.resolver.checkExamples([
+      {
+        moduleName: "Input",
+        filePath: COMPONENT,
+        sources: [
+          { ...example, id: "prop:first", name: "first" },
+          { ...example, id: "prop:second", name: "second" },
+        ],
+      },
+    ]);
+
+    expect(failures.get(COMPONENT)?.map(({ name }) => name)).toEqual(["first", "second"]);
+  });
+
   test("TypeScript 7.0 gets the examples through host filesystem callbacks", async () => {
     const { calls, module } = fakeModule("7.0");
     const created = await TypeResolver.create(FIXTURE_DIR, {
