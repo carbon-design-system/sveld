@@ -443,10 +443,22 @@ function entityNameRoot(name: ts.EntityName): string {
   return n.text;
 }
 
+const parsedByEmit = new WeakMap<Map<string, string>, Map<string, ts.SourceFile>>();
+
 function parseDts(file: string, emitted: Map<string, string>): ts.SourceFile {
-  const text = emitted.get(file);
-  if (text === undefined) throw new Error(`missing emit for ${file}`);
-  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  let parsed = parsedByEmit.get(emitted);
+  if (!parsed) {
+    parsed = new Map();
+    parsedByEmit.set(emitted, parsed);
+  }
+  let sourceFile = parsed.get(file);
+  if (!sourceFile) {
+    const text = emitted.get(file);
+    if (text === undefined) throw new Error(`missing emit for ${file}`);
+    sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    parsed.set(file, sourceFile);
+  }
+  return sourceFile;
 }
 
 function isRelative(spec: string): boolean {
