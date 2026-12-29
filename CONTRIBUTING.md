@@ -255,7 +255,7 @@ git checkout main
 git merge upstream/main
 ```
 
-Push your branch and open a PR comparing your feature branch to `origin/main`. Keep PRs focused, and include the regenerated fixture outputs and any schema updates your change requires.
+Push your branch and open a PR against `main` in `carbon-design-system/sveld`. Keep PRs focused, and include the regenerated fixture outputs and any schema updates your change requires.
 
 ## Maintainer guide
 
