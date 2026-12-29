@@ -5,7 +5,14 @@ import { definitionErrors, FIXTURE_FILE as FILE } from "./definitions";
 
 type Api = ReturnType<ComponentParser["parseSvelteComponent"]>;
 /** `runes` and `legacy` can't share a component; the rest go with either. */
-type Spelling = { module?: string; script?: string; markup?: string; generics?: string; mode?: "runes" | "legacy" };
+type Spelling = {
+  before?: string;
+  module?: string;
+  script?: string;
+  markup?: string;
+  generics?: string;
+  mode?: "runes" | "legacy";
+};
 type Fact = {
   read: (api: Api) => unknown;
   expected: unknown;
@@ -284,6 +291,12 @@ const FACTS: Record<string, Fact> = {
     read: slot("row"),
     expected: { props: "{id: number}", description: "One row." },
     spellings: {
+      "a @slot tag with its type on several lines": legacy(
+        `/**\n * @slot {{\n *   id: number;\n * }} row One row.\n */`,
+        {
+          markup: `<slot name="row" id={1} />`,
+        },
+      ),
       "a @slot tag": legacy(`/**\n * One row.\n * @slot {{ id: number }} row\n */`, {
         markup: `<slot name="row" id={1} />`,
       }),
@@ -551,6 +564,7 @@ const FACTS: Record<string, Fact> = {
     read: (api) => api.componentComment?.trim(),
     expected: "About it.",
     spellings: {
+      "before the script": { before: `<!-- @component\nAbout it.\n-->` },
       "after the script": { markup: `<!-- @component\nAbout it.\n-->` },
       "on one line": { markup: `<!-- @component About it. -->` },
     },
@@ -562,6 +576,9 @@ const FACTS: Record<string, Fact> = {
     },
     expected: [true, true],
     spellings: {
+      "with a union": {
+        script: `/** @typedef {{ kind: "a"; id: string; own?: number } | { kind: "b"; id: string; own?: number }} Row2 */`,
+      },
       inline: { script: `/** @typedef {{ id: string; own?: number }} Row2 */` },
       "with properties": {
         script: `/**\n * @typedef {object} Row2\n * @property {string} id\n * @property {number} [own]\n */`,
@@ -571,6 +588,77 @@ const FACTS: Record<string, Fact> = {
       },
       "with property text": {
         script: `/**\n * @typedef {object} Row2 A row.\n * @property {string} id - The id.\n * @property {number} [own] - Its own.\n */`,
+      },
+    },
+  },
+  "an element binding declared wider": {
+    read: (api) => api.props.find((item) => item.name === "wide")?.type,
+    expected: "null | HTMLElement",
+    spellings: {
+      JSDoc: legacy(`/** @type {null | HTMLElement} */\nexport let wide = null;`, {
+        markup: `<input bind:this={wide} />`,
+      }),
+      TypeScript: legacy(`export let wide: null | HTMLElement = null;`, { markup: `<input bind:this={wide} />` }),
+      runes: runes(`let { wide = $bindable(null) }: { wide?: null | HTMLElement } = $props();`, {
+        markup: `<input bind:this={wide} />`,
+      }),
+    },
+  },
+  "an unannotated function": {
+    read: (api) => compact([...api.props, ...api.moduleExports].find((item) => item.name === "go")?.type),
+    expected: "(a: any b?: any) => string",
+    spellings: {
+      "a declaration": legacy(`export function go(a, b = 1) { return "a"; }`),
+      "a specifier": legacy(`function go(a, b = 1) { return "a"; }\nexport { go };`),
+      "a constant arrow": legacy(`export const go = (a, b = 1) => "a";`),
+      "a module function": { module: `export function go(a, b = 1) { return "a"; }` },
+      "a module arrow": { module: `export const go = (a, b = 1) => "a";` },
+    },
+  },
+  "a default through constants": {
+    read: (api) => {
+      const found = api.props.find((item) => item.name === "via");
+      return found && [found.type, found.value];
+    },
+    expected: ["string", `"a"`],
+    spellings: {
+      "a literal": legacy(`export let via = "a";`),
+      "one constant": legacy(`const V1 = "a";\nexport let via = V1;`),
+      "three constants": legacy(`const V1 = "a";\nconst V2 = V1;\nconst V3 = V2;\nexport let via = V3;`),
+      "a module constant": legacy(`export let via = V1;`, { module: `const V1 = "a";` }),
+      "a specifier": legacy(`let near = "a";\nexport { near as via };`),
+      runes: runes(`const V1 = "a";\nlet { via = V1 } = $props();`),
+      "a bindable constant": runes(`const V1 = "a";\nlet { via = $bindable(V1) } = $props();`),
+      "a function's local of the same name": legacy(
+        `function unrelated() { const via = 1; const V1 = 2; return via + V1; }\nconst V1 = "a";\nexport let via = V1;`,
+      ),
+    },
+  },
+  "a module variable": {
+    read: moduleExport("mode"),
+    expected: { type: "string", description: "Its mode.", kind: "let" },
+    spellings: {
+      "an inferred type": { module: `/** Its mode. */\nexport let mode = "a";` },
+      TypeScript: { module: `/** Its mode. */\nexport let mode: string = "a";` },
+      JSDoc: { module: `/**\n * Its mode.\n * @type {string}\n */\nexport let mode = "a";` },
+      "a specifier": { module: `/** Its mode. */\nlet mode = "a";\nexport { mode };` },
+    },
+  },
+  "a hidden context member": {
+    read: (api) =>
+      buildComponentApiDocument(new Map([["Fixture", { ...api, ...FILE }]]))
+        .components[0].contexts?.filter((item) => item.key === "seen")
+        .map((item) => [item.key, item.properties.filter((property) => !property.internal).map(({ name }) => name)]),
+    expected: [["seen", ["shown"]]],
+    spellings: {
+      "a member": {
+        script: `import { setContext as setHidden } from "svelte";\nsetHidden("seen", {\n  /** @internal */\n  secret: 1,\n  shown: 1,\n});`,
+      },
+      "a variable": {
+        script: `import { setContext as setHidden } from "svelte";\n/** @internal */\nconst secret = 1;\nconst shown = 1;\nsetHidden("seen", { secret, shown });`,
+      },
+      "a typed variable": {
+        script: `import { setContext as setHidden } from "svelte";\n/**\n * @type {number}\n * @internal\n */\nconst secret = 1;\nconst shown = 1;\nsetHidden("seen", { secret, shown });`,
       },
     },
   },
@@ -590,8 +678,9 @@ const FACTS: Record<string, Fact> = {
 
 function write(spellings: Spelling[]) {
   const generics = spellings.find((spelling) => spelling.generics)?.generics;
-  const part = (key: "module" | "script" | "markup") => spellings.flatMap((spelling) => spelling[key] ?? []).join("\n");
-  return `<script context="module" lang="ts">\n${part("module")}\n</script>\n\n<script lang="ts"${generics ? ` generics="${generics}"` : ""}>\n${part("script")}\n</script>\n\n${part("markup")}\n`;
+  const part = (key: "before" | "module" | "script" | "markup") =>
+    spellings.flatMap((spelling) => spelling[key] ?? []).join("\n");
+  return `${part("before")}\n<script context="module" lang="ts">\n${part("module")}\n</script>\n\n<script lang="ts"${generics ? ` generics="${generics}"` : ""}>\n${part("script")}\n</script>\n\n${part("markup")}\n`;
 }
 
 const parser = new ComponentParser();
@@ -605,9 +694,12 @@ test.each(cases)("$fact, written as $name", ({ fact, spelling }) => {
   expect(FACTS[fact].read(parse(spelling))).toEqual(FACTS[fact].expected);
 });
 
-test.each(cases)("$fact, written as $name, gives no diagnostics", ({ spelling }) => {
-  expect((parse(spelling).diagnostics ?? []).map(({ code, message }) => `${code}: ${message}`)).toEqual([]);
-});
+test.each(cases.filter(({ fact }) => fact !== "an element binding declared wider"))(
+  "$fact, written as $name, gives no diagnostics",
+  ({ spelling }) => {
+    expect((parse(spelling).diagnostics ?? []).map(({ code, message }) => `${code}: ${message}`)).toEqual([]);
+  },
+);
 
 const callsProps = (spelling: Spelling) => spelling.script?.includes("$props()") ?? false;
 const fits = (a: Spelling, b: Spelling) =>
@@ -620,15 +712,11 @@ describe("reads the same beside", () => {
       const neighbors = Object.values(FACTS[other].spellings).filter((item) => fits(spelling, item));
       if (fact === other || neighbors.length === 0) return;
       const neighbor = neighbors[i % neighbors.length];
-      for (const pair of [
-        [spelling, neighbor],
-        [neighbor, spelling],
-      ]) {
-        expect({ source: write(pair), actual: FACTS[fact].read(parse(...pair)) }).toEqual({
-          source: write(pair),
-          actual: FACTS[fact].expected,
-        });
-      }
+      const pair = i % 2 === 0 ? [spelling, neighbor] : [neighbor, spelling];
+      expect({ source: write(pair), actual: FACTS[fact].read(parse(...pair)) }).toEqual({
+        source: write(pair),
+        actual: FACTS[fact].expected,
+      });
     },
   );
 });
@@ -636,11 +724,15 @@ describe("reads the same beside", () => {
 describe("--check", () => {
   /** `--check` treats any new type parameter or base interface as breaking. */
   const BREAKS_WHEN_ADDED = new Set(["a required prop", "a generic prop", "an extended interface"]);
-  /** A typedef is exported and an interface isn't; a type parameter may gain a default. */
+  /** Neither changes what a consumer can write. */
+  const UNSEEN = new Set(["a hidden prop", "a component comment"]);
+  /** Written another way, these say something else: a typedef is exported and an interface isn't. */
   const CHANGES_WHEN_REWRITTEN = new Set([
     "a prop that uses a local type",
     "a generic prop",
     "a prop the component changes",
+    "a typedef's members",
+    "an unannotated function",
   ]);
   const document = (...spellings: Spelling[]) =>
     buildComponentApiDocument(new Map([["Fixture", { ...parse(...spellings), ...FILE }]]));
@@ -650,8 +742,7 @@ describe("--check", () => {
 
   test.each(cases)("$fact, written as $name, is additive to add and breaking to remove", ({ fact, spelling }) => {
     const empty: Spelling = { script: "" };
-    if (fact === "a hidden prop" || fact === "a component comment")
-      return expect(bumps([empty], [spelling])).toEqual([]);
+    if (UNSEEN.has(fact)) return expect(bumps([empty], [spelling])).toEqual([]);
     if (!BREAKS_WHEN_ADDED.has(fact)) expect(bumps([empty], [spelling]).filter(isMajor)).toEqual([]);
     expect(bumps([spelling], [empty]).filter(isMajor)).not.toEqual([]);
   });

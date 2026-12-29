@@ -6,7 +6,24 @@ import { definitionErrors, FIXTURE_FILE as FILE } from "./definitions";
 
 type Api = ReturnType<ComponentParser["parseSvelteComponent"]>;
 
-const NAMES = ["a-b", "a.b", "a:b", "a/b", "a b", "1a", "1", "class", "constructor", "$a", "é", "it's", "a|b"];
+const NAMES = [
+  "a-b",
+  "a.b",
+  "a:b",
+  "a/b",
+  "a b",
+  "1a",
+  "1",
+  "class",
+  "constructor",
+  "$a",
+  "é",
+  "it's",
+  "a|b",
+  "a // b",
+  "a /* b",
+  "$&",
+];
 const TEXTS = [
   "Uses a | b.",
   "Uses <b>bold</b>.",
@@ -61,6 +78,14 @@ const NAMED: Record<string, { write: (name: string) => string; read: (api: Api) 
     write: (name) =>
       instance(`let { ${JSON.stringify(name)}: local }: { ${JSON.stringify(name)}?: string } = $props();`),
     read: (api) => api.props[0]?.name,
+  },
+  "a tagged event": {
+    write: (name) => instance(`/** @event {string} ${JSON.stringify(name)} */\n${DISPATCH}`),
+    read: (api) => api.events[0]?.name,
+  },
+  "a default's string": {
+    write: (name) => instance(`export let x = { a: ${JSON.stringify(name)} };`),
+    read: (api) => api.props[0]?.value?.slice(`{ a: "`.length, -`" }`.length),
   },
   "a default's member": {
     write: (name) => instance(`export let x = { ${JSON.stringify(name)}: "a" };`),
