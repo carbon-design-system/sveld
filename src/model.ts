@@ -358,10 +358,6 @@ export interface ComponentClassMember {
  *   then the inferred type.
  * - `type`/`params`/`returnType`/`description` each prefer JSDoc over the
  *   identifier default's value; a TypeScript type also beats JSDoc for `type`.
- *
- * Two deliberate mode differences: only runes infers `isFunction` from a
- * function-shaped type, and only legacy falls back to a matching
- * `@typedef`'s description.
  */
 export interface ComponentProp {
   /** Public prop name; `"*"` for a bare `export * from "..."`. */
@@ -394,10 +390,7 @@ export interface ComponentProp {
    * from the same initializer.
    */
   defaultValue?: ComponentPropDefaultValue;
-  /**
-   * From JSDoc, or a matching `@typedef`'s own description (legacy only; see
-   * {@link ComponentProp}).
-   */
+  /** From JSDoc, or a matching `@typedef`'s own description. */
   description?: string;
   /** From JSDoc `@param` on function props. */
   params?: ComponentPropParam[];
@@ -425,9 +418,8 @@ export interface ComponentProp {
    */
   implements?: string[];
   /**
-   * True for arrow/function-expression initializers and bare `function`
-   * declarations in every mode; additionally true for a function-shaped
-   * type/JSDoc signature in runes only (see {@link ComponentProp}).
+   * True for arrow/function-expression initializers, bare `function`
+   * declarations, and a function-shaped type or JSDoc signature.
    */
   isFunction: boolean;
   isFunctionDeclaration: boolean;
