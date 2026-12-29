@@ -714,18 +714,14 @@ function diffTypedefs(
   for (const [name] of added) push(name, "minor", "added");
   for (const name of removed) push(name, "major", "removed");
 
-  const changed = common.filter(
-    ([, oldTypedef, newTypedef]) =>
-      oldTypedef.name !== newTypedef.name || normalizeTypeText(oldTypedef.type) !== normalizeTypeText(newTypedef.type),
-  );
-
-  for (const [name, oldTypedef, newTypedef] of changed) {
+  for (const [name, oldTypedef, newTypedef] of common) {
     if (oldTypedef.name !== newTypedef.name) {
       push(name, "major", `type parameters changed from \`${oldTypedef.name}\` to \`${newTypedef.name}\``);
       continue;
     }
     const oldType = normalizeTypeText(oldTypedef.type);
     const newType = normalizeTypeText(newTypedef.type);
+    if (oldType === newType) continue;
     const use = uses().get(name) ?? { write: true, read: true };
     let bump: SemverBump = "none";
     if (use.write) bump = maxBump(bump, classifyTypeChange(oldType, newType));
