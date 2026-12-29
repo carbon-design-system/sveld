@@ -197,7 +197,7 @@ export default defineConfig({
 
 `--config <path>` loads a different file (relative to the working directory) instead of discovering one. A missing path exits `2`. `sveld({ config: false })` skips the config file. A file that fails to load, or doesn't default-export an object, fails with an error naming the file.
 
-Precedence, highest first: CLI flags or `sveld()` options, then the config file, then `package.json#svelte` and defaults. Object options (`typesOptions`, `jsonOptions`, `markdownOptions`) merge one level deep, so `npx sveld --types-format=component` keeps `outDir` and `preamble` from the file. Arrays and functions are replaced, not merged.
+Precedence, highest first: CLI flags or `sveld()` options, then the config file, then `package.json#svelte` and defaults. Object options (`typesOptions`, `jsonOptions`, `markdownOptions`, `diagnostics`) merge one level deep, so `npx sveld --types-format=component` keeps `outDir` and `preamble` from the file. Arrays and functions are replaced, not merged.
 
 An unknown key, top-level or nested, prints a warning with a "did you mean" suggestion when one is close. It isn't an error.
 
