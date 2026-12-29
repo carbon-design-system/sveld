@@ -25,6 +25,9 @@ function collectIndexTypeExports(
   if (!options.indexTypes) return [];
 
   const useComponentFormat = options.format === "component";
+  const componentsByPath = new Map<string, ComponentDocApi>(
+    document.components.map((component) => [component.filePath, component]),
+  );
   const processedSources = new Set<string>();
   const entries: TypeExportEntry[] = [];
 
@@ -35,7 +38,7 @@ function collectIndexTypeExports(
     if (processedSources.has(normalizedSource)) continue;
     processedSources.add(normalizedSource);
 
-    const component = document.components.find((candidate) => candidate.filePath === normalizedSource);
+    const component = componentsByPath.get(normalizedSource);
     if (!component) continue;
 
     const names = [propsTypeName(component.moduleName)];
