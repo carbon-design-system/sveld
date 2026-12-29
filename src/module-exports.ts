@@ -159,11 +159,19 @@ function functionReturnAnnotationText(source: ModuleSource, fn: FunctionLike): s
   return textOf(source, fn.returnType?.typeAnnotation);
 }
 
-// Params stay as written; the annotated return type wins, else
+// A type can't hold a default, so `a = 1` reads as `a?: number`.
+function paramText(source: ModuleSource, param: FunctionLike["params"][number]): string {
+  if (param.type !== "AssignmentPattern" || param.left.type !== "Identifier") return textOf(source, param) ?? "";
+  const type = annotationText(source, param.left) ?? inferLiteralType(param.right) ?? "any";
+  return `${param.left.name}?: ${type}`;
+}
+
+// Params stay as written, bar defaults; the annotated return type wins, else
 // `returnType`, else `any`.
 function buildSignature(source: ModuleSource, fn: FunctionLike, returnType?: string): string {
-  const params = fn.params.map((param) => textOf(source, param) ?? "").join(", ");
-  return `(${params}) => ${functionReturnAnnotationText(source, fn) ?? returnType ?? "any"}`;
+  const typeParameters = textOf(source, fn.typeParameters ?? undefined) ?? "";
+  const params = fn.params.map((param) => paramText(source, param)).join(", ");
+  return `${typeParameters}(${params}) => ${functionReturnAnnotationText(source, fn) ?? returnType ?? "any"}`;
 }
 
 function inferLiteralType(init: Expression): string | undefined {
