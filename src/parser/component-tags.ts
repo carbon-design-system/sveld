@@ -6,18 +6,20 @@
 import { closestMatch } from "../levenshtein";
 import type { DeprecatedValue, JsDocPassthroughTag, SourceRange } from "../model";
 import { indexOfClosingBracket, splitTopLevel } from "../type-text";
+import { isTypeDeclarationName, isTypeParameterList } from "../type-text-validity";
 import type { JSDocComment, JSDocTag } from "./comment-parser";
 import { parseComments, togglesCodeFence } from "./comment-parser";
 import type { ParserContext } from "./context";
 import { recordDiagnostic, recordSveldIgnore } from "./diagnostics";
 import { addDispatchedEvent, buildEventDetailFromProperties } from "./events";
-import { accumulateGeneric } from "./generics";
+import { accumulateGeneric, parseGenericsAttribute } from "./generics";
 import {
   aliasType,
   cleanDescription,
   deprecatedValueFromBody,
   functionDocCommentStarts,
   IDE_PASSTHROUGH_TAGS,
+  isParamName,
   joinDescriptionLines,
   OTHER_KNOWN_JSDOC_TAGS,
   tagHeadIndex,
@@ -47,6 +49,27 @@ function normalizeGenericNameSpacing(name: string): string {
 }
 
 type BlockLines = JSDocTag["lines"];
+
+/** `button`, `svelte:element`, or several: `button | a`. */
+const ELEMENT_NAMES_REGEX = /^[\w:.-]+(?:\s*\|\s*[\w:.-]+)*$/;
+
+/** For a tag whose name or type the `.d.ts` declares as written: whether it can. */
+const IS_DECLARABLE: Partial<Record<string, (tag: JSDocTag, type: string) => boolean>> = {
+  typedef: ({ name }) => isTypeDeclarationName(name),
+  callback: ({ name }) => isTypeDeclarationName(name),
+  param: ({ name }) => isParamName(name),
+  restProps: (_tag, type) => type === "" || ELEMENT_NAMES_REGEX.test(type),
+  template: (tag, type) => {
+    const parameters = templateTagParameters(tag, type);
+    return parameters.length > 0 && parameters.every(({ constraint }) => isTypeParameterList(constraint));
+  },
+  generics: ({ name }, type) => {
+    const list = type || name;
+    if (!isTypeParameterList(list)) return false;
+    const names = splitTopLevel(name, ",").map((part) => part.trim());
+    return parseGenericsAttribute(list)?.[0] === names.join(", ");
+  },
+};
 
 // These take the description lines directly above them, but only when
 // they have none on their own line.
@@ -964,13 +987,32 @@ class CommentBlockReader {
     }
   }
 
+  /**
+   * A malformed name or type would break the whole `.d.ts`, so the tag is
+   * flagged and read without its type, or skipped (`undefined`) when its
+   * name is the problem.
+   */
+  private declarableType(tag: JSDocTag, type: string): string | undefined {
+    const isDeclarable = IS_DECLARABLE[tag.tag];
+    if (!isDeclarable || isDeclarable(tag, type)) return type;
+    recordDiagnostic(
+      this.ctx,
+      "type-syntax-error",
+      tag.name || tag.tag,
+      `\`@${tag.tag}${tag.text ? ` ${tag.text}` : ""}\` can't be declared in the .d.ts: its name or type is missing or isn't valid TypeScript.`,
+      sourceRangeFromCommentTag(this.ctx, tag.lines),
+    );
+    return isDeclarable(tag, "") ? "" : undefined;
+  }
+
   read() {
     const { tags } = this;
     for (let tagIndex = 0; tagIndex < tags.length; tagIndex++) {
       const { tag, type: tagType, name, optional } = tags[tagIndex];
-      const type = aliasType(tagType);
       this.trimBodyAbove = this.trimThisBody;
       this.trimThisBody = undefined;
+      const type = this.declarableType(tags[tagIndex], aliasType(tagType));
+      if (type === undefined) continue;
 
       switch (tag) {
         case "extends":

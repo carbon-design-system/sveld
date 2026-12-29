@@ -7,6 +7,7 @@ import type {
   JsDocPassthroughTag,
   NodeJsDoc,
 } from "../model";
+import { isDeclaredName, isTypeParameterList } from "../type-text-validity";
 import type { JSDocComment, JSDocTag } from "./comment-parser";
 import { leadingWhitespaceLength, parseComments, togglesCodeFence } from "./comment-parser";
 import type { ParserContext } from "./context";
@@ -336,6 +337,11 @@ export function templateTagParameters(tag: JSDocTag, type: string): Array<{ name
 const OBJECT_PLACEHOLDER_TYPES = new Set(["", "any", "object", "Object"]);
 const IDENTIFIER_REGEX = /^[A-Za-z_$][\w$]*$/;
 
+/** `value`, `...rest`, or a member such as `options.label`. */
+export function isParamName(name: string): boolean {
+  return isDeclaredName(name.split(".", 1)[0]) || (name.startsWith("...") && isDeclaredName(name.slice(3)));
+}
+
 // As TypeScript reads them, `@param options.label` tags become members
 // of `options`' type only when it's declared just `{object}`.
 function paramsWithNestedMembers(paramTags: JSDocTag[]): ComponentPropParam[] {
@@ -351,7 +357,7 @@ function paramsWithNestedMembers(paramTags: JSDocTag[]): ComponentPropParam[] {
     membersByParam.set(param, members);
   }
   return paramTags
-    .filter((tag) => !tag.name.includes("."))
+    .filter((tag) => isParamName(tag.name) && !tag.name.includes("."))
     .map((tag) => {
       const members = membersByParam.get(tag.name);
       const type = aliasType(tag.type);
@@ -387,7 +393,8 @@ function processJSDocComment(ctx: ParserContext, jsdocComment: LeadingJSDocComme
     if (templateTags.length > 0) {
       typeParameters = templateTags
         .flatMap((tag) => templateTagParameters(tag, aliasType(tag.type)))
-        .map(({ constraint }) => constraint)
+        .map(({ name, constraint }) => (isTypeParameterList(constraint) ? constraint : name))
+        .filter(isTypeParameterList)
         .join(", ");
     }
   }
@@ -407,7 +414,7 @@ function processJSDocComment(ctx: ParserContext, jsdocComment: LeadingJSDocComme
 
   return {
     type: tags.type ? aliasType(tags.type.type) : undefined,
-    params,
+    params: params?.length ? params : undefined,
     returnType: tags.returns && (aliasType(tags.returns.type) || undefined),
     description: describe(descriptionTags),
     binding: tags.binding,
