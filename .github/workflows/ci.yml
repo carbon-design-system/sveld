@@ -71,6 +71,15 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: bun run test:fixtures-types
 
+      - name: Type check and build the playground
+        # It has its own dependencies, and imports sveld from src/.
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: playground
+        run: |
+          bun ci
+          bun check
+          bun run build
+
       - name: Build the library
         run: bun run build
 
