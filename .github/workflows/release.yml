@@ -27,6 +27,14 @@ jobs:
         with:
           bun-version-file: .bun-version
 
+      - name: Check the tag matches package.json
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json ($version)."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: bun ci
 
