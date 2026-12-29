@@ -105,8 +105,9 @@ export function createExtendsTargetValidator(
     }
 
     const diagnostics: SveldDiagnostic[] = [];
+    const baseProps = new Map(target.props.map((prop) => [prop.name, prop]));
     for (const ownProp of component.props) {
-      const baseProp = target.props.find((prop) => prop.name === ownProp.name);
+      const baseProp = baseProps.get(ownProp.name);
       if (baseProp && baseProp.type !== ownProp.type) {
         const diagnostic = createDiagnostic({
           component: component.filePath,
