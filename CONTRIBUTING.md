@@ -52,6 +52,7 @@ bun install
 | `bun fmt --check` / `bun lint` | Format check and lint across the repo, same as CI. No writes. |
 | `bun run lint:svelte` | Lint the playground's `.svelte` files with [svelte-lint](https://github.com/metonym/svelte-lint), same as CI. |
 | `bun run lint:all` | Format and lint the whole repo, with fixes. |
+| `bun run knip` | Find unused files, exports, and dependencies, same as CI. |
 
 CI runs the same selection on pull requests (`bivium plan`): unit tests a change can reach, and the e2e and inferred-types checks only when a change can reach them. bivium follows imports; a file that reads one of this repository's files from disk (a fixture, the schema) names it with `// @reads <glob>`, or the plan misses it. `src/`, `tests/*.test.ts`, and the build helpers are listed as `hermetic` in `bivium.config.ts`: their other disk reads are their caller's paths or temp directories. `bunx bivium why <test>` shows why a test was picked, and `bunx bivium check` lists anything the plan can't read.
 
