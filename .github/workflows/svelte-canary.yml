@@ -36,8 +36,8 @@ jobs:
       - name: Upgrade to the newest svelte
         run: bun add --dev svelte@latest
 
-      - name: Print the svelte version
-        run: grep '"version"' node_modules/svelte/package.json
+      - name: Record the svelte version
+        run: echo "SVELTE_VERSION=$(bun -p 'require("svelte/package.json").version')" | tee -a "$GITHUB_ENV"
 
       - name: Run the unit tests
         run: bun run test
@@ -49,7 +49,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TITLE="svelte canary failed"
-          BODY="The svelte canary workflow failed.
+          BODY="The svelte canary workflow failed with svelte ${SVELTE_VERSION:-(version unknown)}.
 
           This usually means a new svelte release changed template syntax
           or AST shapes that sveld's analysis doesn't handle yet. See
