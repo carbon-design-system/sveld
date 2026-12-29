@@ -397,7 +397,8 @@ function describeDeclaration(
           literalValue = resolveStaticStringLiteral(inner) ?? symbolKeyDescription(inner, name);
           if (kind === "const") {
             primitiveLiteral = primitiveLiteralOf(source, inner);
-            declaredType = portableDeclaredType(annotation, rawJsDoc);
+            const cast = init.type === "TSAsExpression" ? textOf(source, init.typeAnnotation) : undefined;
+            declaredType = portableDeclaredType(annotation ?? cast, rawJsDoc);
           }
         }
       }

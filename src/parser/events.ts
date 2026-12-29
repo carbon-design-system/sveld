@@ -1,4 +1,4 @@
-import type { ArrayExpression, CallExpression, ObjectExpression } from "svelte-ast";
+import type { ArrayExpression, CallExpression, Literal, ObjectExpression } from "svelte-ast";
 import {
   getPropertyName,
   isIdentifier,
@@ -9,7 +9,7 @@ import {
 } from "../ast-guards";
 import type { DispatchedEvent } from "../model";
 import type { ParserContext } from "./context";
-import { inferVariableInitializerType, literalValueType } from "./props";
+import { castType, inferVariableInitializerType, literalValueType } from "./props";
 import { isBoundInNestedScope } from "./scopes";
 import { sourceRangeFromNode } from "./source-position";
 import { escapeCommentText } from "./utils";
@@ -29,6 +29,7 @@ function isArrayExpression(node: unknown): node is ArrayExpression {
  */
 export type DetailTypeSource = {
   variableType(name: string): string | undefined;
+  castType?(node: object): string | undefined;
 };
 
 // Names in `nestedBoundNames` are shadowed at the dispatch, so they stay
@@ -38,6 +39,7 @@ export function componentDetailTypeSource(
   nestedBoundNames?: ReadonlySet<string>,
 ): DetailTypeSource {
   return {
+    castType: (node) => castType(ctx, node),
     variableType: (name) => {
       if (nestedBoundNames?.has(name)) return undefined;
       return findTrackedVariableType(ctx, name)?.type ?? inferVariableInitializerType(ctx, name);
@@ -74,6 +76,8 @@ export function detailNamesBoundInNestedScope(
 // `undefined` for anything but an object or array literal or a
 // variable, so callers keep their scalar-literal narrowing.
 function deriveDetailType(source: DetailTypeSource, node: unknown): string | undefined {
+  const cast = isObject(node) ? source.castType?.(node) : undefined;
+  if (cast) return cast;
   if (isIdentifier(node)) return source.variableType(node.name);
   return deriveLiteralDetailType(source, node);
 }
@@ -94,13 +98,9 @@ function inferLiteralMemberType(source: DetailTypeSource, node: unknown): string
 // `""` when nothing here types the detail, so `addDispatchedEvent`
 // types it instead.
 export function dispatchDetailText(source: DetailTypeSource, detail: unknown): string {
-  // A `null` value is also how a regex/bigint literal the runtime can't
-  // build looks, so check `raw`.
-  if (isLiteral(detail) && detail.raw === "null") return "null";
   const typed = deriveDetailType(source, detail);
   if (typed !== undefined) return typed;
-  const literal = isLiteral(detail) ? detail.value : undefined;
-  return literal == null ? "" : literalDetailToTypeText(literal);
+  return isLiteral(detail) ? literalTypeText(detail) : "";
 }
 
 // `{}` types as `Record<string, never>`, never `null` or the banned
@@ -157,8 +157,11 @@ export function findDispatcherArgument(
   return undefined;
 }
 
-export function literalDetailToTypeText(value: unknown): string {
-  return typeof value === "string" ? JSON.stringify(value) : String(value);
+/** The literal as a type: `"a"`, `1`, `1n`, or `RegExp`, which has no literal type. */
+export function literalTypeText(node: Literal): string {
+  if ("regex" in node && node.regex) return "RegExp";
+  if ("bigint" in node && node.bigint) return `${node.bigint}n`;
+  return typeof node.value === "string" ? JSON.stringify(node.value) : String(node.value);
 }
 
 // The detail is `null` only when the dispatch has no argument and no

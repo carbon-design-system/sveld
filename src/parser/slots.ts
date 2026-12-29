@@ -4,10 +4,16 @@ import type { DeprecatedValue, JsDocPassthroughTag, SlotProps, SlotPropValue, So
 import { resolveMemberExpressionType } from "./bindings";
 import type { ParserContext } from "./context";
 import { recordDiagnostic } from "./diagnostics";
+import {
+  componentDetailTypeSource,
+  deriveLiteralDetailType,
+  detailNamesBoundInNestedScope,
+  literalTypeText,
+} from "./events";
 import { parseObjectTypeLiteralMembers } from "./object-type-literal";
-import { resolveConstInitializer } from "./props";
+import { castType, literalType, resolveConstInitializer } from "./props";
 import { isBoundInNestedScope } from "./scopes";
-import { sourceAtPos, sourceRangeFromNode } from "./source-position";
+import { sourceRangeFromNode } from "./source-position";
 import { findVariableTypeAndDescription } from "./variable-jsdoc";
 
 export const DEFAULT_SLOT_NAME = null;
@@ -18,6 +24,8 @@ export function slotKey(slot_name: string | undefined) {
 }
 
 export function slotPropValueFromExpression(ctx: ParserContext, expression: Property["value"]): SlotPropValue {
+  const cast = castType(ctx, expression);
+  if (cast) return { value: cast, replace: false };
   switch (expression.type) {
     case "Identifier":
       if (isBoundInNestedScope(ctx, expression.name)) return { value: undefined, replace: false };
@@ -25,15 +33,21 @@ export function slotPropValueFromExpression(ctx: ParserContext, expression: Prop
       return { value: expression.name, replace: true };
     case "Literal":
       return {
-        value: typeof expression.value === "string" ? JSON.stringify(expression.value) : String(expression.value),
+        value: literalTypeText(expression),
         replace: false,
       };
     case "MemberExpression":
       return { value: resolveMemberExpressionType(ctx, expression), replace: false };
     case "ObjectExpression":
+    case "ArrayExpression": {
+      const source = componentDetailTypeSource(ctx, detailNamesBoundInNestedScope(ctx, expression));
+      return {
+        value: literalType(expression, "literal", ctx) ?? deriveLiteralDetailType(source, expression),
+        replace: false,
+      };
+    }
     case "TemplateLiteral":
-      return { value: sourceAtPos(ctx, expression.start, expression.end), replace: false };
-    case "ArrayExpression":
+      return { value: literalType(expression, "literal") ?? "string", replace: false };
     case "ArrayPattern":
     case "ArrowFunctionExpression":
     case "AssignmentExpression":

@@ -229,7 +229,9 @@ function buildSlots(ctx: ParserContext): ComponentSlot[] {
       const new_props: string[] = [];
       for (const [key, slotProp] of Object.entries(slot_props)) {
         if (slotProp.replace && slotProp.value !== undefined) {
-          slotProp.value = getPropTypeByLocalOrPublic(ctx, slotProp.value);
+          slotProp.value =
+            getPropTypeByLocalOrPublic(ctx, slotProp.value) ??
+            componentDetailTypeSource(ctx).variableType(slotProp.value);
         }
         slotProp.value ??= "any";
         new_props.push(`${key}${slotProp.optional ? "?" : ""}: ${slotProp.value}`);
