@@ -90,7 +90,7 @@ const expectMatchesFixtureFile = async (outputPath: string, actual: string) => {
   expect(actual).toBe(await file.text());
 };
 
-describe("fixtures (JSON)", async () => {
+describe("fixtures (JSON)", () => {
   test.each(fixtures)("%p", async (filePath, source) => {
     const { dir, parsed_component } = getMetadata({ filePath, source });
     const api = SOURCE_RANGE_FIXTURES.has(dir) ? parsed_component : stripSourceRanges(parsed_component);
@@ -100,7 +100,7 @@ describe("fixtures (JSON)", async () => {
   });
 });
 
-describe("fixtures (TypeScript)", async () => {
+describe("fixtures (TypeScript)", () => {
   test.each(fixtures)("%p", async (filePath, source) => {
     const { dir, metadata, parsed_component } = getMetadata({ filePath, source });
     // As a build writes it: `@internal`/`@ignore` items left out.
