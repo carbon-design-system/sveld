@@ -12,7 +12,7 @@ const root = process.cwd();
 const outDir = resolve(root, "dist");
 
 /** Root-manifest fields that only matter to this repo, not to consumers. */
-const STRIP_PKG_FIELDS = ["devDependencies", "scripts", "files"];
+const STRIP_PKG_FIELDS = ["devDependencies", "scripts"];
 const BIN_DIST_PREFIX = /^dist\//;
 const DIST_PREFIX = /\.\/dist\//g;
 
