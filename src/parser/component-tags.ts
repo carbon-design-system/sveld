@@ -53,6 +53,11 @@ type BlockLines = JSDocTag["lines"];
 /** `button`, `svelte:element`, or several: `button | a`. */
 const ELEMENT_NAMES_REGEX = /^[\w:.-]+(?:\s*\|\s*[\w:.-]+)*$/;
 
+// `Row, T` splits at the space, so its other names come from the type.
+function genericsNames(name: string, type: string): string {
+  return (name.endsWith(",") && parseGenericsAttribute(type)?.[0]) || name;
+}
+
 /** For a tag whose name or type the `.d.ts` declares as written: whether it can. */
 const IS_DECLARABLE: Partial<Record<string, (tag: JSDocTag, type: string) => boolean>> = {
   typedef: ({ name }) => isTypeDeclarationName(name),
@@ -66,7 +71,7 @@ const IS_DECLARABLE: Partial<Record<string, (tag: JSDocTag, type: string) => boo
   generics: ({ name }, type) => {
     const list = type || name;
     if (!isTypeParameterList(list)) return false;
-    const names = splitTopLevel(name, ",").map((part) => part.trim());
+    const names = splitTopLevel(genericsNames(name, type), ",").map((part) => part.trim());
     return parseGenericsAttribute(list)?.[0] === names.join(", ");
   },
 };
@@ -879,7 +884,8 @@ class CommentBlockReader {
   }
 
   private readGenerics(tagIndex: number, type: string) {
-    const { name, lines: tagSource } = this.tags[tagIndex];
+    const { name: writtenName, lines: tagSource } = this.tags[tagIndex];
+    const name = genericsNames(writtenName, type);
     const source = sourceRangeFromCommentTag(this.ctx, tagSource);
     for (const genericName of splitTopLevel(name, ",")) {
       warnAndTrackGenericName(this.ctx, this.generics, genericName.trim(), source);
