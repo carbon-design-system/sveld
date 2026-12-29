@@ -4,6 +4,7 @@ import type {
   Declaration,
   Identifier,
   Program,
+  TSMethodSignature,
   TSNode,
   TSTypeReference,
   TypeElement,
@@ -186,6 +187,14 @@ function buildTypeParameterSubstitutions(
   return substitutions;
 }
 
+function methodTypeText(ctx: ParserContext, method: TSMethodSignature): string {
+  const typeParameters = method.typeParameters
+    ? (sourceAtPos(ctx, method.typeParameters.start, method.typeParameters.end) ?? "")
+    : "";
+  const params = method.parameters.map((param) => sourceAtPos(ctx, param.start, param.end)).join(", ");
+  return `${typeParameters}(${params}) => ${getTypeAnnotationText(ctx, method.typeAnnotation) ?? "any"}`;
+}
+
 function buildRunesPropTypeMetadataMap(
   ctx: ParserContext,
   typeNode: TSNode | undefined,
@@ -196,15 +205,16 @@ function buildRunesPropTypeMetadataMap(
 
   const mergeMembers = (members: TypeElement[]) => {
     for (const member of members) {
-      if (member?.type !== "TSPropertySignature" || member.computed || !member.key) continue;
+      const isMethod = member?.type === "TSMethodSignature" && member.kind === "method";
+      if ((member?.type !== "TSPropertySignature" && !isMethod) || member.computed || !member.key) continue;
 
       const propName = getPropertyName(member.key);
       if (!propName) continue;
 
-      const type = getTypeAnnotationText(ctx, member.typeAnnotation);
+      const type = isMethod ? methodTypeText(ctx, member) : getTypeAnnotationText(ctx, member.typeAnnotation);
       if (!type) continue;
 
-      trackAdditionalTypeDependencyNode(ctx, member.typeAnnotation?.typeAnnotation);
+      trackAdditionalTypeDependencyNode(ctx, isMethod ? member : member.typeAnnotation?.typeAnnotation);
 
       const jsdoc = processNodeJSDoc(ctx, member);
       metadata.set(propName, {
