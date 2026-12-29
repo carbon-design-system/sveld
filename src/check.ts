@@ -31,6 +31,8 @@ const SVG_ELEMENT_SUBTYPE_REGEX = /^SVG\w+Element$/;
 const IDENTIFIER_REGEX = /[\w$]+/g;
 
 const CUSTOM_EVENT_DETAIL_REGEX = /^CustomEvent<([\s\S]*)>$/;
+const STRING_LITERAL_REGEX = /^(["'])(?:\\.|(?!\1).)*\1$/;
+const NUMBER_LITERAL_REGEX = /^-?\d+(?:\.\d+)?$/;
 const GENERIC_ARRAY_REGEX = /^(Readonly)?Array</;
 
 type Prop = ComponentDocApi["props"][number];
@@ -139,11 +141,17 @@ function isDomElementSubtype(narrower: string, wider: string): boolean {
   return false;
 }
 
-// A member is covered when a DOM supertype of it is in `members`, since
-// that supertype already admits it.
+function isLiteralOf(member: string, primitive: string): boolean {
+  if (primitive === "string") return STRING_LITERAL_REGEX.test(member);
+  if (primitive === "number") return NUMBER_LITERAL_REGEX.test(member);
+  return primitive === "boolean" && (member === "true" || member === "false");
+}
+
+// A member is covered when a supertype of it is in `members`, since that
+// supertype already admits it.
 function isCoveredBy(member: string, members: Iterable<string>): boolean {
   for (const other of members) {
-    if (isDomElementSubtype(member, other)) return true;
+    if (isDomElementSubtype(member, other) || isLiteralOf(member, other)) return true;
   }
   return false;
 }
@@ -197,10 +205,11 @@ function classifyFunctionTypeChange(
 ): SemverBump {
   if (newFn.params.length < oldFn.params.length) return "major";
 
-  // A callback typed to return `void` may return anything, so a new `void`
-  // return never breaks a caller.
+  // A function typed to return `void` may return anything, so a callback's
+  // new `void` return accepts what callers wrote, and code that got nothing
+  // back from a function ignores what it now returns.
   let bump =
-    !readOnly && newFn.returnType === "void"
+    (readOnly ? oldFn : newFn).returnType === "void"
       ? "none"
       : classifyTypeChange(oldFn.returnType, newFn.returnType, { readOnly });
 
