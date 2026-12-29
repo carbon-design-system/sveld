@@ -206,7 +206,7 @@ bun install
 bun dev
 ```
 
-It imports the parser and writers from `../src` directly, so source edits show up without a build step. `bun dev` runs Bun's dev server, compiling Svelte with [svelte-bun](https://github.com/metonym/svelte-bun), plus a plugin for Carbon's stylesheet in [`playground/scripts/dev-plugins.ts`](playground/scripts/dev-plugins.ts); `bun run build` ([`playground/scripts/build.ts`](playground/scripts/build.ts)) bundles to `dist/` and prerenders the page.
+It imports the parser and writers from `../src` directly, so source edits show up without a build step. `bun dev` runs Bun's dev server, compiling Svelte with [svelte-bun](https://github.com/metonym/svelte-bun), plus a plugin for Carbon's stylesheet in [`playground/scripts/dev-plugins.ts`](playground/scripts/dev-plugins.ts); `bun run build` ([`playground/scripts/build.ts`](playground/scripts/build.ts)) bundles to `dist/` and prerenders the page, and `bun preview` serves that build.
 
 ## Continuous integration
 
