@@ -54,11 +54,14 @@ function collectIndexTypeExports(
 const SVELTE_SPECIFIER_REGEX =
   /\/\*[\s\S]*?\*\/|\/\/[^\n]*|(\bfrom\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]*\.svelte)\2|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
 
+const SVELTE_SPECIFIER_END_REGEX = /\.svelte["']/;
+
 // compat: with a TypeScript 7.1 content mapper for `.svelte`, `./Button.svelte`
 // resolves to the component's source over the `.d.ts` beside it.
 // `./Button.svelte.js` resolves to that `.d.ts` in every TypeScript version.
 // https://github.com/sveltejs/language-tools/issues/3324
 function bypassContentMapper(text: string, dtsPath: string, dtsPaths: ReadonlySet<string>): string {
+  if (!SVELTE_SPECIFIER_END_REGEX.test(text)) return text;
   const dir = dirname(dtsPath);
   return text.replace(SVELTE_SPECIFIER_REGEX, (match, keyword?: string, quote?: string, specifier?: string) => {
     if (keyword === undefined || quote === undefined || specifier === undefined) return match;
