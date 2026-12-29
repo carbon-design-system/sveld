@@ -77,7 +77,7 @@ interface NamedCall {
   name: string;
   arguments: CallExpression["arguments"];
   node: CallExpression;
-  /** Detail names a nested scope binds here, read while the scopes are live. */
+  /** Event and detail names a nested scope binds here, read while the scopes are live. */
   nestedBoundDetailNames: Set<string> | undefined;
 }
 
@@ -163,7 +163,11 @@ function enterCallExpression(
       name: calleeName,
       arguments: callExpr.arguments,
       node: callExpr,
-      nestedBoundDetailNames: detailNamesBoundInNestedScope(ctx, callExpr.arguments[1]),
+      nestedBoundDetailNames: detailNamesBoundInNestedScope(
+        ctx,
+        callExpr.arguments[0],
+        detailNamesBoundInNestedScope(ctx, callExpr.arguments[1]),
+      ),
     });
   }
 
