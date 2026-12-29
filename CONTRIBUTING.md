@@ -48,6 +48,7 @@ bun install
 | `bun run test:e2e`                    | Link sveld into the downstream packages under `tests/e2e/`, run `sveld` (or `build` for Vite fixtures), and `typecheck` generated types where configured.                                                           |
 | `bun run test:inferred-types`         | Write each inferred prop type back into its component and svelte-check it (run after `test:e2e`, which installs svelte-check).                                                                                      |
 | `bun run bench`                       | Time the parse/write pipeline against the carbon e2e fixture. Flags: `--runs <n>`, `--cache`, `--entry <path>`, `--reuse-outdir`, `--stages`. Output goes to a temp dir; compare medians from one invocation, not absolute times across sessions. |
+| `bun run bench:ostia` | Run the statistical benchmarks in `scripts/bench-ostia.ts` with [ostia](https://github.com/metonym/ostia). |
 | `bun run lint:changed` | Format and lint the files changed vs `main`, with fixes (`bun fmt`, `bun lint` and `svelte-lint`, each with `--changed`). Use this while iterating. |
 | `bun fmt --check` / `bun lint` | Format check and lint across the repo, same as CI. No writes. |
 | `bun run lint:svelte` | Lint the playground's `.svelte` files with [svelte-lint](https://github.com/metonym/svelte-lint), same as CI. |
