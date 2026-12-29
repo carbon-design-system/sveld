@@ -782,7 +782,7 @@ export interface ParsedComponent {
   /** Serialized events for JSON/API output. */
   events: SerializedComponentEvent[];
   typedefs: TypeDef[];
-  generics: null | ComponentGenerics;
+  generics: ComponentGenerics;
   rest_props: RestProps;
   extends?: Extends;
   /** From `@component` HTML comment. */
