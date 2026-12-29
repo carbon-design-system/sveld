@@ -173,6 +173,13 @@ function collectExports(
         );
       }
 
+      // `export * as ns` is one export, the same as re-exporting `import * as ns`.
+      if (node.exported) {
+        const name = moduleExportName(node.exported);
+        addExplicit(name, reExport(name, specifier, "*"));
+        continue;
+      }
+
       if (resolving.has(file_path)) continue;
       resolving.add(file_path);
 
@@ -182,10 +189,12 @@ function collectExports(
 
       // Nothing sveld reads came through: a types-only module, declared in a
       // `.d.ts` beside an empty `.js`. The `.d.ts` barrel keeps the statement
-      // as written, so TypeScript re-exports the types.
-      if (target.entries.size === 0 && !SVELTE_EXT_REGEX.test(specifier)) {
+      // as written, so TypeScript re-exports the types. A module of only such
+      // statements may declare exports of its own, so it's kept whole too.
+      if ([...target.entries.values()].every(({ star }) => star) && !SVELTE_EXT_REGEX.test(specifier)) {
         const source = asRelativeSourcePath(normalizeSeparators(specifier));
         entries.set(`*:${specifier}`, { source, default: false, star: true });
+        continue;
       }
       for (const [key, { mixed: _mixed, ...value }] of target.entries) {
         // As in ES modules, `export *` never passes on a default export, and
