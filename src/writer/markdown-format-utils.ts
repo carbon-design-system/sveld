@@ -18,8 +18,9 @@ export const CSS_PROPERTY_TABLE_HEADER =
 
 // A raw `|` would split a table cell.
 const PIPE_REGEX = /\|/g;
-const LT_REGEX = /</g;
-const GT_REGEX = />/g;
+// An inline code span shows entities as written, so its text stays raw.
+const CODE_SPAN_OR_PIPE_REGEX = /(`+)[^`\n]+\1|\|/g;
+const CODE_SPAN_OR_ANGLE_REGEX = /(`+)[^`\n]+\1|[<>]/g;
 const NEWLINE_REGEX = /\n/g;
 const IDENTIFIER_REGEX = /^[A-Za-z_$][\w$]*$/;
 const LINE_BREAK_REGEX = /\s*\n\s*/g;
@@ -144,7 +145,7 @@ function renderCellParts(parts: CellPart[]): string {
     let text = part.text;
     if (parts[index - 1]?.kind === "code") text = text.replace(LEADING_NEWLINE_REGEX, "");
     if (parts[index + 1]?.kind === "code") text = text.replace(TRAILING_NEWLINE_REGEX, "");
-    cell += text.replace(PIPE_REGEX, "&#124;").replace(NEWLINE_REGEX, "<br />");
+    cell += escapePipes(text).replace(NEWLINE_REGEX, "<br />");
   }
   return cell;
 }
@@ -166,14 +167,22 @@ export function formatExportType(prop: Pick<ComponentProp, "type" | "reExport">)
 
 function escapeHtml(text: string) {
   if (!text.includes("<") && !text.includes(">")) return text;
-  return text.replace(LT_REGEX, "&lt;").replace(GT_REGEX, "&gt;");
+  return text.replace(CODE_SPAN_OR_ANGLE_REGEX, (match) => (match === "<" ? "&lt;" : match === ">" ? "&gt;" : match));
+}
+
+// spec: GFM: `\|` is the only way to write a pipe in a table cell's code span.
+function escapePipes(text: string): string {
+  if (!text.includes("|")) return text;
+  return text.replace(CODE_SPAN_OR_PIPE_REGEX, (match) =>
+    match === "|" ? "&#124;" : match.replace(PIPE_REGEX, "\\|"),
+  );
 }
 
 export function formatNameWithDeprecation(name: string, deprecated: DeprecatedValue | undefined): string {
   if (deprecated === undefined) return name;
   const suffix =
     typeof deprecated === "string" && deprecated.trim().length > 0
-      ? `: ${escapeHtml(deprecated).replace(NEWLINE_REGEX, " ").replace(PIPE_REGEX, "&#124;")}`
+      ? `: ${escapePipes(escapeHtml(deprecated).replace(NEWLINE_REGEX, " "))}`
       : "";
   return `<s>${name}</s><br />**Deprecated**${suffix}`;
 }
