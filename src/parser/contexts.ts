@@ -358,9 +358,7 @@ function resolveContextKey(
     // Only an unshadowed name is the import, since a parameter or nested
     // declaration by the same name hides it.
     const importBinding =
-      depth === 0 && isBoundInNestedScope(ctx, node.name)
-        ? undefined
-        : ctx.valueImportBindingsByLocalName.get(node.name);
+      depth === 0 && isBoundInNestedScope(ctx, node.name) ? undefined : importedCalleeBinding(ctx, node);
     return importBinding ? pendingContextKey(importBinding) : { kind: "unresolved" };
   }
 
