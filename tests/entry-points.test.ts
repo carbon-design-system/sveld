@@ -160,6 +160,13 @@ describe("every flag", async () => {
     expect(docs).toContain(`--${name}`);
   });
 
+  test.each(flags.map(({ name }) => name))("--%s is suggested for a typo", async (name) => {
+    const typo = `--${name.slice(0, 2)}${name.slice(3)}`;
+    const printed = jest.mocked(console.error).mock.calls.length;
+    expect((await runIn(createProject(BASE), () => runCli([typo]))).exitCode).toBe(2);
+    expect(String(jest.mocked(console.error).mock.calls.slice(printed))).toContain(`"--${name}"`);
+  });
+
   test.each(flags.filter(({ value }) => value?.includes("|")).map(({ name }) => name))(
     "--%s rejects a value it doesn't list",
     async (name) => {

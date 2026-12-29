@@ -23,6 +23,8 @@ const NAMES = [
   "a // b",
   "a /* b",
   "$&",
+  "<style>",
+  "default",
 ];
 const TEXTS = [
   "Uses a | b.",
@@ -60,7 +62,7 @@ const NAMED: Record<string, { write: (name: string) => string; read: (api: Api) 
   },
   "a slot": {
     write: (name) => instance("", `<slot name="${name}" id="a" />`),
-    read: (api) => api.slots[0]?.name,
+    read: (api) => api.slots[0]?.name ?? "default",
   },
   "a context key": {
     write: (name) => instance(`${CONTEXT}\nsetContext(${JSON.stringify(name)}, { id: "a" });`),
@@ -73,6 +75,18 @@ const NAMED: Record<string, { write: (name: string) => string; read: (api: Api) 
   "a module export": {
     write: (name) => moduleScript(`const local = 1;\nexport { local as ${JSON.stringify(name)} };`),
     read: (api) => api.moduleExports[0]?.name,
+  },
+  "a module namespace": {
+    write: (name) => moduleScript(`export * as ${JSON.stringify(name)} from "svelte/store";`),
+    read: () => undefined,
+  },
+  "a type's member": {
+    write: (name) => instance(`export let x: { ${JSON.stringify(name)}: ${JSON.stringify(name)} };`),
+    read: (api) => api.props[0]?.type?.split('"')[1],
+  },
+  "a function's text": {
+    write: (name) => instance(`export let x = 1;\nconst html = \`<b>\${${JSON.stringify(name)}}</b>\`;`),
+    read: (api) => (api.props[0]?.name === "x" ? undefined : "nothing"),
   },
   "a runes prop": {
     write: (name) =>
@@ -150,7 +164,9 @@ const render = (api: Api) => {
 test.each(names.map((entry, i) => ({ ...entry, i })))("$position can be named $value", ({ position, value, i }) => {
   const api = parser.parseSvelteComponent(NAMED[position].write(value), FILE);
   const read = NAMED[position].read(api);
-  if (read !== undefined) expect(read).toBe(value);
+  // A component's own default export takes the name.
+  const isTaken = position === "a module export" && value === "default";
+  if (read !== undefined && !isTaken) expect(read).toBe(value);
   expect(errors[i]).toEqual([]);
   for (const [table] of render(api).matchAll(TABLE_REGEX)) {
     expect(new Set([...table.matchAll(ROW_REGEX)].map(([row]) => row.match(CELL_REGEX)?.length)).size).toBe(1);

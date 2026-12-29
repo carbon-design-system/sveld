@@ -25,6 +25,13 @@ const DECLARATIONS: Record<string, string> = {
   "a default import": `import T from "./types";`,
   "a default type import": `import type T from "./types";`,
   "a default beside named imports": `import T, { value } from "./types";`,
+  "a default beside a named type": `import T, { type Base } from "./types";\nexport const other: Base = undefined!;`,
+  "a named type beside a namespace": `import type { T } from "./types";\nimport * as ns from "./types";\nexport const other: ns.Base = undefined!;`,
+  "a union of object types": `type T = { a: string } | { b: number };`,
+  "a typedef of a union": `/** @typedef {{ a: string } | { b: number }} T */`,
+  "a typedef of an intersection": `/** @typedef {{ a: string } & { b: number }} T */`,
+  "a typedef of an array": `/** @typedef {{ a: string }[]} T */`,
+  "an interface with members named like it": `interface T { T: "T"; other: { T: string } }`,
 };
 
 /** Every place a component's API can name it. */
@@ -60,10 +67,23 @@ const MODULE_USES: Record<string, string> = {
   "a module class": `export class Item { x: T = undefined!; run(x: T): T { return x; } }`,
 };
 
+/** Type parameters of a component, where the last one is `T`. */
+const PARAMETERS: Record<string, string> = {
+  bare: "T",
+  constrained: "T extends { id: string }",
+  "with a default": `T extends string = "a"`,
+  "that depend on each other": "Row extends object, T extends keyof Row",
+  "with a function constraint": "F extends (x: string) => void, T",
+  "with a union constraint": "Row extends { a: 1 } | { b: 2 }, T extends Row = Row",
+  "that use a local type": "T extends Local",
+};
+
+const PARAMETER_SEPARATOR_REGEX = /, (?=[A-Z])/;
+const PARAMETER_REGEX = /^(\w+)(?: extends (.*?))?(?: = .*)?$/;
 const NAMES_T_REGEX = /\bT\b/;
 const TYPES = `export interface Base { id: string }\nexport interface T { id: string }\ndeclare class Own { id: string }\nexport default Own;\nexport declare const value: number;\n`;
 
-const script = (code: string) => `<script lang="ts">\n${code}\n</script>\n`;
+const script = (code: string, attributes = "") => `<script lang="ts"${attributes}>\n${code}\n</script>\n`;
 const moduleScript = (code: string) => `<script context="module" lang="ts">\n${code}\n</script>\n`;
 
 const parser = new ComponentParser();
@@ -79,6 +99,31 @@ const cases = Object.entries(DECLARATIONS).flatMap(([declaration, declared]) => 
     source: moduleScript(`${declared}\n${code}`),
   })),
 ]);
+for (const [kind, parameters] of Object.entries(PARAMETERS)) {
+  const names = parameters.split(PARAMETER_SEPARATOR_REGEX).map((parameter) => parameter.split(" ", 1)[0]);
+  const tag = `/**\n${parameters
+    .split(PARAMETER_SEPARATOR_REGEX)
+    .map((parameter) => {
+      const [, name, constraint] = parameter.match(PARAMETER_REGEX) ?? [];
+      return ` * @template ${constraint ? `{${constraint}} ` : ""}${name}\n`;
+    })
+    .join("")} */`;
+  for (const [use, code] of Object.entries(USES)) {
+    // A typedef and a local type can't name the component's type parameters.
+    if (use === "a typedef's member" || use === "a local type's member" || use === "a runes props interface") continue;
+    const local = parameters.includes("Local") ? "interface Local { id: string }" : "const own = 1;";
+    const declaration = `a type parameter ${kind}`;
+    cases.push(
+      { declaration, use, source: script(`${local}\n${code}`, ` generics='${parameters}'`) },
+      {
+        declaration: `${declaration}, in @generics`,
+        use,
+        source: script(`/** @generics {${parameters}} ${names.join(", ")} */\n\n${local}\n${code}`),
+      },
+      { declaration: `${declaration}, in JSDoc`, use, source: script(`${tag}\n\n${local}\n${code}`) },
+    );
+  }
+}
 
 describe("a type the component names is declared in its .d.ts", () => {
   let errors: string[][];
