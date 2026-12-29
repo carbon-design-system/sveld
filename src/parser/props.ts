@@ -180,7 +180,7 @@ function processInitializerWithoutAssertion(ctx: ParserContext, init: unknown, d
 
       // Named value import. The cross-file pass may swap in the
       // imported literal.
-      return withPendingConstDefault(result(nodeSourceText(ctx, node)), ctx.valueImportBindingsByLocalName.get(name));
+      return withPendingConstDefault(result(nodeSourceText(ctx, node)), importedCalleeBinding(ctx, node));
     }
     case "MemberExpression":
       // Member of a namespace import (`C.DELAY`). The cross-file pass may swap
@@ -260,23 +260,20 @@ function processCallInitializer(
     if (functionDeclarationInScope(ctx, calleeName) || localFunctionValuedInitializer(ctx, calleeName)) {
       return { ...result, pendingCallDefault: { calleeName } };
     }
-
-    const importBinding = ctx.valueImportBindingsByLocalName.get(calleeName);
-    if (importBinding) {
-      return {
-        ...result,
-        pendingCallDefault: {
-          calleeName,
-          importSource: importBinding.source,
-          importedName: importBinding.importedName,
-        },
-      };
-    }
   }
 
-  // Unknown callee, member call, IIFE, etc. Still pending so finalize uses
-  // "any" instead of the literal type "undefined".
-  return { ...result, pendingCallDefault: { calleeName: calleeName ?? nodeSourceText(ctx, callee) ?? "call" } };
+  // An unknown callee, IIFE, etc. is still pending, so finalize uses "any"
+  // instead of the literal type "undefined".
+  const importBinding = importedCalleeBinding(ctx, callee);
+  return {
+    ...result,
+    pendingCallDefault: {
+      calleeName: calleeName ?? nodeSourceText(ctx, callee) ?? "call",
+      ...(importBinding && !importBinding.members
+        ? { importSource: importBinding.source, importedName: importBinding.importedName }
+        : {}),
+    },
+  };
 }
 
 export function literalValueType(node: Literal): string | undefined {
