@@ -169,7 +169,7 @@ npx sveld --help              # every flag
 ```
 
 - Flags are kebab-case. Unknown flags, camelCase spellings (`--checkExamples`), and positional arguments exit `2` with a suggestion when one is close: `sveld: unknown flag "--markdwon". Did you mean "--markdown"?`.
-- `--entry`, `--config`, `--cache`, `--check`, and `--types-format` take a value as `--flag=value` or `--flag value`. If the next argument is another flag, it isn't taken as a value. Boolean flags never take the next argument.
+- `--entry`, `--config`, `--cache`, `--check`, `--check-level`, `--format`, and `--types-format` take a value as `--flag=value` or `--flag value`. If the next argument is another flag, it isn't taken as a value. Boolean flags never take the next argument.
 - Progress lines (`created ...`, `unchanged ...`) go to `stderr`, keeping `stdout` for data. `--quiet` hides them but not errors, diagnostics, or the `--check` report.
 - `--stdout` with exactly one of `--json` or `--markdown` prints that document instead of writing files, and skips `.d.ts` generation: `sveld --json --stdout | jq '.components[].moduleName'`. Combining it with `--types` or `--check`, or with neither or both of `--json`/`--markdown`, exits `2`.
 - `--format=json` prints the `--check` report (to `stdout`) and the diagnostics summary (to `stderr`) as JSON. See [CI](ci.md#machine-readable-output).
