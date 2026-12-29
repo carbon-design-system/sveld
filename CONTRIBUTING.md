@@ -41,7 +41,7 @@ bun install
 | `bun run test:changed`                | Unit tests the working tree's changes since `main` can reach, picked by [bivium](https://github.com/metonym/bivium) from `bivium.config.ts`.                                                                        |
 | `bun run test:update`                 | Rewrite the fixture outputs (`tests/fixtures/**`) to match the current parser and writers.                                                                                                                          |
 | `bun run build`                       | Bundle `src/index.ts`, `src/cli-entry.ts`, and `src/browser.ts` to `dist/`, emit `.d.ts`, write a publish-ready `dist/package.json`. Add `-w` / `--watch` for watch mode.                                           |
-| `bun run typecheck`                   | `bun check` over `src/` and `tests/`.                                                                                                                                                                               |
+| `bun run typecheck`                   | `bun check` over `src/`, `tests/` and `scripts/`, then over the e2e configs and entry-export fixtures (`tsconfig.excluded.json`).                                                                                   |
 | `bun run test:fixtures-types`         | Type-check the generated fixture outputs (`tests/fixtures/**`).                                                                                                                                                     |
 | `bun run test:types-matrix`           | Regenerate every fixture's `.d.ts` under a matrix of `typesOptions` combinations and type-check each set. Add `--keep` to keep the temp output.                                                                     |
 | `bun run test:svelte-versions`        | Type-check every legacy fixture's `class`-format `.d.ts` against Svelte 3 and Svelte 4 (installed into a temp dir).                                                                                                 |
@@ -163,7 +163,7 @@ bun <path-to-sveld>/dist/cli.js --glob --types=false --check=base.json
 
 ### Type checks
 
-- `bun run typecheck` — `bun check` over `src/` and `tests/`.
+- `bun run typecheck` — `bun check` over `src/`, `tests/` and `scripts/`, then over the files [`tsconfig.excluded.json`](tsconfig.excluded.json) lists.
 - `bun run test:fixtures-types` — type-checks the generated fixture outputs through [`tsconfig.fixtures.json`](tsconfig.fixtures.json), so a `.d.ts` that compiles in isolation but is wrong as a type is caught.
 - `bun run test:types-matrix` — the same check for non-default options. [`scripts/typecheck-option-matrix.ts`](scripts/typecheck-option-matrix.ts) regenerates every fixture's `.d.ts` under each set in `OPTION_MATRIX` (currently one per `format`) and runs one `bun check` per set. A writer path that only one option reaches, such as `format: "component"`, is covered here and nowhere else. **When you add an emit option to `WriteTsDefinitionOptions`,** add a set for it.
 - `bun run test:svelte-versions` — the `class` format promises Svelte 3, 4, and 5 support; [`scripts/typecheck-svelte-versions.ts`](scripts/typecheck-svelte-versions.ts) checks every legacy fixture's output against Svelte 3 and 4 as well. It skips runes fixtures only, so a fixture whose output needs Svelte 5 (`{#snippet}`, a `Snippet` type) must be in runes mode: use `$props()`, or add `<svelte:options runes />` to a component that has no props.
