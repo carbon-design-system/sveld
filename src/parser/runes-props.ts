@@ -144,13 +144,16 @@ function substituteTypeParameters(type: string, substitutions: Map<string, strin
 
     index += token.length;
     const substitute = substitutions.get(token);
+    if (substitute === undefined) {
+      result += token;
+      continue;
+    }
     const before = type.slice(0, index - token.length);
     const after = type.slice(index);
     const trimmedBefore = before.trimEnd();
     // A member access (`Ns.T`, not a spread `...T`), or a property or
     // parameter name (`{ T: T }`), isn't the type parameter.
     if (
-      substitute === undefined ||
       (trimmedBefore.endsWith(".") && !trimmedBefore.endsWith("...")) ||
       (BEFORE_NAME_REGEX.test(before) && NAME_COLON_REGEX.test(after))
     ) {
