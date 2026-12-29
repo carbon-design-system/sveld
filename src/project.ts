@@ -152,12 +152,12 @@ export class Project {
    * components the cross-file pass read it for. Must follow a {@link build}.
    */
   async update(changedFilePaths: string[]): Promise<ProjectUpdate> {
-    const changed = changedFilePaths.map((path) => resolve(path));
+    const changed = new Set(changedFilePaths.map((path) => resolve(path)));
     // Also clears directory listings, so imports resolve against added files.
     this.graph.invalidate(...changed);
-    if (changed.length === 0) return { result: this.assemble(), reparsed: [] };
+    if (changed.size === 0) return { result: this.assemble(), reparsed: [] };
 
-    const added = this.entryFile !== null && changed.includes(this.entryFile) ? await this.recollect() : [];
+    const added = this.entryFile !== null && changed.has(this.entryFile) ? await this.recollect() : [];
     if (this.glob) {
       const { rootDir, exports, allComponentEntries, resolveComponentFilePath } = this.collected;
       mergeGlobbedComponents(
@@ -183,9 +183,13 @@ export class Project {
     // `import()`s a changed file keeps its parse: the checks that read the
     // target run on every result.
     const readers = Array.from(this.records).flatMap(([path, { crossFileReads }]) =>
-      crossFileReads?.some((module) => changed.includes(module)) ? [path] : [],
+      crossFileReads?.some((module) => changed.has(module)) ? [path] : [],
     );
-    const affected = new Set([...changed.filter((path) => SVELTE_EXT_REGEX.test(path)), ...added, ...readers]);
+    const affected = new Set([
+      ...Array.from(changed).filter((path) => SVELTE_EXT_REGEX.test(path)),
+      ...added,
+      ...readers,
+    ]);
     const targets = new Set(Array.from(listed).filter((path) => affected.has(path)));
     const reparsed = await this.process(targets);
 
