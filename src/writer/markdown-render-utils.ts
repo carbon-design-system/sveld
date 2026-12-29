@@ -138,7 +138,7 @@ export function renderComponentToMarkdown(document: MarkdownRenderTarget, compon
         "raw",
         `| ${formatNameWithDeprecation(prop.name, prop.deprecated)} | ${prop.isRequired ? "Yes" : "No"} | <code>${kind}</code> | ${
           prop.reactive ? "Yes" : "No"
-        } | ${prop.binding ?? "--"} | ${formatPropType(prop.type)} | ${formatPropType(prop.value)} | ${formatDescriptionWithTags(
+        } | ${prop.binding ?? MD_TYPE_UNDEFINED} | ${formatPropType(prop.type)} | ${formatPropType(prop.value)} | ${formatDescriptionWithTags(
           prop.description,
           prop.tags,
         )} |\n`,
