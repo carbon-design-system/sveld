@@ -154,6 +154,7 @@ A fixture records what sveld printed, so it can't say whether that was right. Th
 | [`spellings`](tests/spellings.test.ts) | Other ways to write the same prop, event, slot or context, alone and beside each other |
 | [`equivalent-source`](tests/equivalent-source.test.ts) | Every fixture rewritten in a way that changes nothing |
 | [`jsdoc-text`](tests/jsdoc-text.test.ts), [`names-and-text`](tests/names-and-text.test.ts) | The text and names as written |
+| [`incomplete-jsdoc`](tests/incomplete-jsdoc.test.ts) | TypeScript, on whether the `.d.ts` survives a malformed tag |
 | [`output-agreement`](tests/output-agreement.test.ts) | The JSON, the `.d.ts` and the Markdown with each other |
 | [`build-paths`](tests/build-paths.test.ts), [`entry-points`](tests/entry-points.test.ts) | A fresh build with a cached or watched one, and the CLI with the config file, the API and the plugin |
 
