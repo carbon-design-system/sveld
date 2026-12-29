@@ -444,7 +444,7 @@ function describeDeclaration(
   return [];
 }
 
-// Named `default`. Only a function or class declared in place (with its
+// Named `default`. Only a function, class or interface declared in place (with its
 // JSDoc), a function expression, or the local binding it names
 // (`export default helper`) contributes.
 function describeDefaultExport(
@@ -457,7 +457,8 @@ function describeDefaultExport(
   if (
     declaration.type === "FunctionDeclaration" ||
     declaration.type === "TSDeclareFunction" ||
-    declaration.type === "ClassDeclaration"
+    declaration.type === "ClassDeclaration" ||
+    declaration.type === "TSInterfaceDeclaration"
   ) {
     const [described] = describeDeclaration(source, declaration, node.start, "default");
     return described ? { ...described, name: "default" } : undefined;
