@@ -35,7 +35,6 @@ import {
 import {
   addSlot,
   buildSlotPropsFromObjectExpression,
-  DEFAULT_SLOT_NAME,
   extractRenderTagInfo,
   mergeSlotPropsSpread,
   renderTagCall,
@@ -189,12 +188,13 @@ function addSlotElement(ctx: ParserContext, node: AST.SlotElement) {
   const nameValue = nameAttribute && "value" in nameAttribute ? nameAttribute.value : undefined;
   const firstNameChunk = Array.isArray(nameValue) ? nameValue[0] : undefined;
   const slot_name = firstNameChunk?.type === "Text" ? firstNameChunk.data : undefined;
+  const key = slotKey(slot_name);
 
   const slot_props: SlotProps = {};
   let slot_props_unresolved_spread = false;
   for (const attr of node.attributes) {
     if (attr.type === "SpreadAttribute") {
-      const documented = ctx.jsDocSlots.has(slotKey(slot_name));
+      const documented = ctx.jsDocSlots.has(key);
       if (!mergeSlotPropsSpread(ctx, slot_props, attr.expression, attr, documented)) {
         slot_props_unresolved_spread = true;
       }
@@ -210,7 +210,7 @@ function addSlotElement(ctx: ParserContext, node: AST.SlotElement) {
     .join("")
     .trim();
 
-  ctx.renderedSlots.add(slotKey(slot_name));
+  ctx.renderedSlots.add(key);
   addSlot(ctx, {
     slot_name,
     slot_props,
@@ -235,18 +235,19 @@ function addRenderTagSlot(ctx: ParserContext, node: AST.RenderTag) {
   // Positional arguments (`{@render row(item, index)}`) aren't slot props,
   // since the snippet prop's own `Snippet<[...]>` type describes them.
   const slot_name = renderInfo.publicName === "children" ? undefined : renderInfo.publicName;
+  const key = slotKey(slot_name);
   const [first, ...rest] = renderInfo.arguments;
   let slot_props: SlotProps | undefined;
   let slot_props_unresolved_spread = false;
   if (first === undefined) {
     slot_props = {};
   } else if (rest.length === 0 && first.type === "ObjectExpression") {
-    const built = buildSlotPropsFromObjectExpression(ctx, first, ctx.jsDocSlots.has(slotKey(slot_name)));
+    const built = buildSlotPropsFromObjectExpression(ctx, first, ctx.jsDocSlots.has(key));
     slot_props = built.slot_props;
     slot_props_unresolved_spread = built.hasUnresolvedSpread;
   }
 
-  ctx.renderedSlots.add(slotKey(slot_name));
+  ctx.renderedSlots.add(key);
 
   if (slot_props !== undefined) {
     addSlot(ctx, {
@@ -257,7 +258,7 @@ function addRenderTagSlot(ctx: ParserContext, node: AST.RenderTag) {
     });
   }
 
-  if (slot_props !== undefined || ctx.slots.has(slot_name ?? DEFAULT_SLOT_NAME)) {
+  if (slot_props !== undefined || ctx.slots.has(key)) {
     ctx.snippetPropLocals.add(renderInfo.trackingName);
   }
 }
