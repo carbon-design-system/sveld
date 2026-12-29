@@ -502,6 +502,10 @@ const FACTS: Record<string, Fact> = {
           `const dispatch3 = both<{ click: number }>();\ndispatch3("click", 1);`,
           `<button on:click></button>`,
         ],
+        "a dispatch from the host": [
+          `/** @event {number} click */\nconst dispatch3 = both();\nfunction fire() { $host().dispatchEvent(new CustomEvent("click", { detail: 1 })); }`,
+          `<svelte:options customElement="x-y" /><button on:click></button>`,
+        ],
         "a dispatch in markup": [
           `/** @event {number} click */\nconst dispatch3 = both();`,
           `<button on:click></button><button on:blur={() => dispatch3("click", 1)}></button>`,
@@ -662,6 +666,34 @@ const FACTS: Record<string, Fact> = {
       },
     },
   },
+  "a hidden context": {
+    read: (api) => api.contexts?.filter((item) => item.key === "veiled").map((item) => item.internal),
+    expected: [true],
+    spellings: {
+      "above the call": {
+        script: `import { setContext as setVeiled } from "svelte";\n/** @internal */\nsetVeiled("veiled", { a: 1 });`,
+      },
+      "on a constant": {
+        script: `import { setContext as setVeiled } from "svelte";\n/** @internal */\nconst veil = { a: 1 };\nsetVeiled("veiled", veil);`,
+      },
+      "on a typed variable": {
+        script: `import { setContext as setVeiled } from "svelte";\n/**\n * @type {{ a: number }}\n * @internal\n */\nlet veil = { a: 1 };\nsetVeiled("veiled", veil);`,
+      },
+    },
+  },
+  "an untyped prop": {
+    read: (api) => {
+      const found = api.props.find((item) => item.name === "bare");
+      return found && [found.type ?? "any", found.value, found.isRequired];
+    },
+    expected: ["any", undefined, true],
+    spellings: {
+      "an export": legacy(`export let bare;`),
+      "a specifier": legacy(`let bare;\nexport { bare };`),
+      runes: runes(`let { bare } = $props();`),
+      "a renamed binding": runes(`let { bare: local } = $props();`),
+    },
+  },
   "a hidden prop": {
     read: (api) => api.props.find((item) => item.name === "hidden")?.internal,
     expected: true,
@@ -694,7 +726,9 @@ test.each(cases)("$fact, written as $name", ({ fact, spelling }) => {
   expect(FACTS[fact].read(parse(spelling))).toEqual(FACTS[fact].expected);
 });
 
-test.each(cases.filter(({ fact }) => fact !== "an element binding declared wider"))(
+const DIAGNOSED = new Set(["an element binding declared wider", "an untyped prop"]);
+
+test.each(cases.filter(({ fact }) => !DIAGNOSED.has(fact)))(
   "$fact, written as $name, gives no diagnostics",
   ({ spelling }) => {
     expect((parse(spelling).diagnostics ?? []).map(({ code, message }) => `${code}: ${message}`)).toEqual([]);
@@ -723,9 +757,9 @@ describe("reads the same beside", () => {
 
 describe("--check", () => {
   /** `--check` treats any new type parameter or base interface as breaking. */
-  const BREAKS_WHEN_ADDED = new Set(["a required prop", "a generic prop", "an extended interface"]);
+  const BREAKS_WHEN_ADDED = new Set(["a required prop", "an untyped prop", "a generic prop", "an extended interface"]);
   /** Neither changes what a consumer can write. */
-  const UNSEEN = new Set(["a hidden prop", "a component comment"]);
+  const UNSEEN = new Set(["a hidden prop", "a hidden context", "a component comment"]);
   /** Written another way, these say something else: a typedef is exported and an interface isn't. */
   const CHANGES_WHEN_REWRITTEN = new Set([
     "a prop that uses a local type",

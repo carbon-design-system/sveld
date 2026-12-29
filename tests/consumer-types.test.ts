@@ -37,6 +37,25 @@ const USAGES: Record<string, Usage> = {
     source: `<svg {...$$restProps}></svg>`,
     accepts: [`props({ viewBox: "0 0 1 1", "data-id": "a" })`],
   },
+  "rest props of a dynamic element": {
+    source: `${script(`export let tag = "div";`)}<svelte:element this={tag} {...$$restProps} />`,
+    accepts: [`props({ tag: "p", class: "a", id: "b" })`],
+  },
+  "rest props of a named element": {
+    source: `<svelte:element this="input" {...$$restProps} />`,
+    accepts: [`props({ type: "text", value: "a" })`],
+  },
+  "a constant": {
+    source: script(`export const LIMIT = 1;\nexport let own = 1;`),
+    accepts: [`{ const limit: number = made.LIMIT; }`, `props({ own: 1 })`],
+  },
+  "props that use their type parameter's name": {
+    source: script(
+      `interface Props<T> { kind: "T" | "U"; map: { T: T }; of: T }\nlet { kind, map, of }: Props<number> = $props();`,
+    ),
+    accepts: [`props({ kind: "T", map: { T: 1 }, of: 1 })`],
+    rejects: [`props({ kind: "V", map: { T: 1 }, of: 1 })`],
+  },
   "a dispatched event": {
     source: script(`${DISPATCH}/** @event {{ id: string }} save */\ndispatch("save", { id: "a" });`),
     accepts: [`made.$on!("save", (event) => { event.detail.id.toUpperCase(); })`],

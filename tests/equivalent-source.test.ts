@@ -7,6 +7,10 @@ const FIXTURES = path.join(import.meta.dir, "fixtures");
 const INSTANCE_SCRIPT_REGEX = /(<script(?![^>]*(?:\bmodule\b))[^>]*>)([\s\S]*?)(<\/script>)/;
 const JS_SCRIPT_REGEX = /<script(?![^>]*\blang=)/g;
 const LINE_BREAK_REGEX = /\r?\n/g;
+const ONE_LINE_VARIABLE_REGEX = /^\s{0,2}(?:export )?(?:let|const) [\w$]+(?:: [\w$]+)?(?: = [\w$."]+)?;$/gm;
+/** A type keeps its line breaks. */
+const WRAPPED_UNION_REGEX = /\\n\s*\|/g;
+const JSDOC_UNION_REGEX = /^(\s*\*\s*@(?:type|param|property|typedef|event) \{[^|{}\n]*[^|{}\n ]) \| (?=[^{}\n]*\})/gm;
 const JSDOC_END_REGEX = /\*\/\n/g;
 const TOP_LEVEL_NAME_REGEX = /^\s*(?:export\s+)?(?:let|const(?!\s+enum)|var|function|class)\s+([\w$]+)/gm;
 const EXPORTED_VARIABLE_REGEX = /^(\s*)export (let|const) ([\w$]+)(?=\s*(?:[=;:]|$))/gm;
@@ -19,6 +23,10 @@ const inInstanceScript = (source: string, edit: (code: string) => string) =>
 const REWRITES: Record<string, (source: string) => string> = {
   "CRLF line endings": (source) => source.replace(LINE_BREAK_REGEX, "\r\n"),
   "a TypeScript script": (source) => source.replace(JS_SCRIPT_REGEX, '<script lang="ts"'),
+  "a comment above the script": (source) => `<!-- note -->\n${source}`,
+  "a JSDoc block after each variable": (source) =>
+    inInstanceScript(source, (code) => code.replace(ONE_LINE_VARIABLE_REGEX, "$& /** note */")),
+  "each union in a JSDoc type on two lines": (source) => source.replace(JSDOC_UNION_REGEX, "$1\n *   | "),
   "a comment after each JSDoc block": (source) => source.replace(JSDOC_END_REGEX, "*/\n// note\n"),
   "a function whose locals shadow every top-level name": (source) =>
     inInstanceScript(source, (code) => {
@@ -53,7 +61,9 @@ function read(source: string) {
   return JSON.parse(
     JSON.stringify(api, (key, value) =>
       key === "scriptLanguage" || (POSITION_KEY_REGEX.test(key) && typeof value === "object") ? undefined : value,
-    ).replaceAll("\\r\\n", "\\n"),
+    )
+      .replaceAll("\\r\\n", "\\n")
+      .replace(WRAPPED_UNION_REGEX, " |"),
   );
 }
 

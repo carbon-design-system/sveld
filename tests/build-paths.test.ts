@@ -2,9 +2,11 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type GenerateBundleResult, generateBundle } from "../src/bundle";
+import { diffApiDocuments } from "../src/check";
 import { setQuiet } from "../src/logger";
 import { writeOutput } from "../src/plugin";
 import { createSveldBundle } from "../src/watch";
+import { buildComponentApiDocument, type ComponentApiDocument } from "../src/writer/document-model";
 
 /** A library where every kind of cross-file read happens at least once. */
 const PROJECT: Record<string, string> = {
@@ -70,9 +72,14 @@ const EDITS: Record<string, (text: string) => string | undefined> = {
       .replaceAll("pick", "choose")
       .replaceAll("KEY", "NAME"),
   "given other values": (text) => text.replace(`"md"`, "12").replace(`"id"`, "7").replace(`"theme"`, `"skin"`),
+  "exported under other names": (text) =>
+    text.replace(/default as (\w+)/g, "default as New$1").replace("as FIELD", "as NEW"),
+  "with its exports in another order": (text) =>
+    text.includes("export {") ? `${text.trim().split("\n").reverse().join("\n")}\n` : text,
   emptied: () => "",
 };
 
+const POSITION_KEY_REGEX = /source/i;
 const OUTPUT = { types: true, json: true, markdown: true, quiet: true } as const;
 
 let root: string;
@@ -158,11 +165,29 @@ describe.each(cases)("%s %s", (file, edit) => {
     const bundle = await attempt(() =>
       createSveldBundle(path.join(dir, "index.js"), true, { cache: false, documentExports: true }),
     );
+    // Writing reads whatever the bundle caches for its first output.
+    if (!("failed" in bundle)) await attempt(() => outputs(dir, bundle.result));
     write(dir, file, after);
     if ("failed" in bundle) return;
 
     const updated = await attempt(async () => outputs(dir, (await bundle.update([path.join(dir, file)])).result));
     expect(updated).toEqual(await freshBuild(dir));
+  });
+
+  test("--check reports it when it changes the docs", async () => {
+    const read = async (dir: string) => {
+      const { components, entryExports } = await generateBundle(path.join(dir, "index.js"), true, {
+        cache: false,
+        documentExports: true,
+      });
+      return buildComponentApiDocument(components, { entryExports });
+    };
+    const before = await read(createProject());
+    const after = await attempt(() => read(createProject(file, edited)));
+    if ("failed" in after) return;
+    const published = (api: ComponentApiDocument) =>
+      JSON.stringify(api, (key, value) => (POSITION_KEY_REGEX.test(key) || key === "diagnostics" ? undefined : value));
+    expect(diffApiDocuments(before, after).length > 0).toBe(published(before) !== published(after));
   });
 
   test("a cached build writes what a fresh build writes", async () => {

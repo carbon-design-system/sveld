@@ -7,7 +7,10 @@ import { parseEntryExports } from "../src/parse-entry-exports";
 import { typeErrors } from "./typescript";
 
 /** Declares `V`, and how a component's API can depend on it. */
-const VALUES: Record<string, { declared: string; used: string; read: (api: ComponentDocApi) => unknown }> = {
+const VALUES: Record<
+  string,
+  { declared: string; used: string; markup?: string; read: (api: ComponentDocApi) => unknown }
+> = {
   "a string default": {
     declared: `const V = "a";`,
     used: `export let x = V;`,
@@ -42,6 +45,22 @@ const VALUES: Record<string, { declared: string; used: string; read: (api: Compo
     declared: `const V = "tabs";`,
     used: `import { setContext } from "svelte";\nsetContext(V, { id: "a" });`,
     read: (api) => api.contexts,
+  },
+  "a context key among others": {
+    declared: `const V = "tabs";`,
+    used: `import { setContext } from "svelte";\nsetContext("first", { id: "a" });\nsetContext(V, { id: "a" });\nsetContext("last", { id: "a" });`,
+    read: (api) => api.contexts?.map(({ key }) => key),
+  },
+  "a numbered symbol context key": {
+    declared: `const V = Symbol(1);`,
+    used: `import { setContext } from "svelte";\nsetContext(V, { id: "a" });`,
+    read: (api) => api.contexts?.map(({ key }) => key),
+  },
+  "a dispatch helper for a forwarded event": {
+    declared: `function V(dispatch) { dispatch("click", { id: "a" }); }`,
+    used: `import { createEventDispatcher } from "svelte";\nconst dispatch = createEventDispatcher();\nfunction onSave() { V(dispatch); }`,
+    markup: "<button on:click></button>",
+    read: (api) => api.events.map((event) => [event.type, event.name, "detail" in event && event.detail]),
   },
   "a symbol context key": {
     declared: `const V = Symbol("tabs");`,
@@ -136,7 +155,7 @@ function write(files: Record<string, string>) {
 const inFolder = (folder: string, files: Record<string, string>) =>
   Object.fromEntries(Object.entries(files).map(([name, text]) => [`${folder}/${name}`, text]));
 const V_REGEX = /\bV\b/g;
-const component = (code: string) => `<script lang="ts">\n${code}\n</script>\n`;
+const component = (code: string, markup = "") => `<script lang="ts">\n${code}\n</script>\n${markup}\n`;
 
 const imported = Object.keys(VALUES).flatMap((value) => Object.keys(IMPORTS).map((form) => ({ value, form })));
 
@@ -147,17 +166,17 @@ describe("an imported value reads like a local one", () => {
     setQuiet(true);
     dir = realpathSync(mkdtempSync(path.join(tmpdir(), "sveld-imported-")));
     const entry: string[] = [];
-    for (const [i, { declared, used }] of Object.values(VALUES).entries()) {
-      write({ [`Local${i}.svelte`]: component(`${declared}\n${used}`) });
+    for (const [i, { declared, used, markup }] of Object.values(VALUES).entries()) {
+      write({ [`Local${i}.svelte`]: component(`${declared}\n${used}`, markup) });
       entry.push(`export { default as Local${i} } from "./Local${i}.svelte";`);
     }
     for (const [i, { value, form }] of imported.entries()) {
-      const { declared, used } = VALUES[value];
+      const { declared, used, markup } = VALUES[value];
       const { files, code, name = "V" } = IMPORTS[form];
       write(
         inFolder(`c${i}`, {
           ...files(declared),
-          "C.svelte": component(`${code}\n${used.replace(V_REGEX, name)}`),
+          "C.svelte": component(`${code}\n${used.replace(V_REGEX, name)}`, markup),
         }),
       );
       entry.push(`export { default as C${i} } from "./c${i}/C.svelte";`);
@@ -179,6 +198,43 @@ describe("an imported value reads like a local one", () => {
       return JSON.parse(JSON.stringify(read(found), (key, item) => (key === "source" ? undefined : item)));
     };
     expect(find(`C${i}`)).toEqual(find(`Local${Object.keys(VALUES).indexOf(value)}`));
+  });
+});
+
+/** A specifier, and the file it names. */
+const SPECIFIERS = [
+  ["./types", "types.ts"],
+  ["./types", "types.js"],
+  ["./types", "types.d.ts"],
+  ["./types", "types/index.ts"],
+  ["./types", "types/index.js"],
+  ["./types.ts", "types.ts"],
+  ["./types.js", "types.ts"],
+  ["./types.js", "types.js"],
+  ["./types.mjs", "types.mjs"],
+  ["./types.mjs", "types.mts"],
+  ["./Base.svelte", "Base.svelte"],
+];
+
+describe("@extendProps finds the file an import would", () => {
+  test.each(SPECIFIERS)("%s names %s", async (specifier, file) => {
+    dir = realpathSync(mkdtempSync(path.join(tmpdir(), "sveld-extends-")));
+    write({
+      "index.js": `export { default as C } from "./C.svelte";\nexport { default as D } from "./D.svelte";\n`,
+      "C.svelte": component(`/** @extendProps {"${specifier}"} BaseProps */\nexport let own = 1;`),
+      "D.svelte": component(`/** @extendProps {"./missing"} MissingProps */\nexport let own = 1;`),
+      [file]: file.endsWith(".svelte") ? component("export let a = 1;") : "export {};\n",
+    });
+    setQuiet(true);
+    try {
+      const { diagnostics } = await generateBundle(path.join(dir, "index.js"), false, { cache: false });
+      expect(diagnostics.filter(({ message }) => message.includes("not found")).map(({ name }) => name)).toEqual([
+        "MissingProps",
+      ]);
+    } finally {
+      setQuiet(false);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -220,6 +276,10 @@ const REEXPORTS: Record<string, { files?: Record<string, string>; code: string }
     files: { "barrel.ts": `export { x as default } from "./values";\n` },
     code: `export { default as x } from "./barrel";`,
   },
+  "its default export": {
+    files: { "own.ts": `import { x } from "./values";\nexport default x;\n` },
+    code: `export { default as x } from "./own";`,
+  },
   "a nested barrel": {
     files: { "lib/index.ts": `export * from "./deep";\n`, "lib/deep.ts": `export * from "../values";\n` },
     code: `export * from "./lib";`,
@@ -233,7 +293,7 @@ describe("the entry's docs say what TypeScript says it exports", () => {
 
   beforeAll(async () => {
     setQuiet(true);
-    dir = realpathSync(mkdtempSync(path.join(tmpdir(), "sveld-entry-")));
+    dir = realpathSync(mkdtempSync(path.join(tmpdir(), "sveld-reexports-")));
     const sources: Record<string, string> = {};
     const checks: string[] = [];
     for (const [i, { name, form }] of entries.entries()) {

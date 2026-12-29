@@ -54,6 +54,11 @@ const VALUES = [
   "Math.random()",
   "Math.max(1, 2)",
   `"a".toUpperCase()`,
+  "toString()",
+  "!Math.random()",
+  "~0",
+  "{ url: /https?:\\/\\// }",
+  `{ a: "x  y", b: 'it"s' }`,
   "1 + 2",
   `"a" + 1`,
   "1 > 2",
@@ -186,6 +191,16 @@ const POSITIONS: Record<string, Position> = {
     (value) => moduleScript(`export class C {\n  x = ${value};\n}`),
     (api) => api.moduleExports[0]?.members?.[0]?.type,
   ),
+  "a static class field": parsed(
+    "let",
+    (value) => moduleScript(`export class C {\n  static x = ${value};\n}`),
+    (api) => api.moduleExports[0]?.members?.[0]?.type,
+  ),
+  "a constructor's parameter": parsed(
+    "let",
+    (value) => moduleScript(`export class C {\n  constructor(public x = ${value}) {}\n}`),
+    (api) => api.moduleExports[0]?.members?.find(({ name }) => name === "x")?.type,
+  ),
   "an event detail": parsed(
     "const",
     (value) => script(`${SVELTE}\ndispatch("e", ${value});`),
@@ -259,5 +274,25 @@ describe("the type sveld reads from a value", () => {
   test.each(VALUES)("is known for every declaration or for none: %s", (value) => {
     const unknown = DECLARATIONS.filter((position) => isUnknown(find(position, value)?.type));
     expect(unknown.length === DECLARATIONS.length ? [] : unknown).toEqual([]);
+  });
+});
+
+/** JSON has no regular expressions or bigints. */
+const NOT_JSON_REGEX = /^\/|^-?\dn$/;
+
+describe("the default sveld records is the value", () => {
+  const transpiler = new Bun.Transpiler({ loader: "ts", minifyWhitespace: true });
+  const normalized = (value: string) => transpiler.transformSync(`export let x = ${value};`);
+
+  // sveld writes a function expression as an arrow.
+  test.each(VALUES.filter((value) => !value.startsWith("function")))("%s", (value) => {
+    const [prop] = parser.parseSvelteComponent(script(`export let x = ${value};`), {
+      moduleName: "X",
+      filePath: "X.svelte",
+    }).props;
+    if (prop.value !== undefined) expect(normalized(prop.value)).toBe(normalized(value));
+    const { defaultValue } = prop;
+    if (defaultValue?.raw !== undefined) expect(normalized(defaultValue.raw)).toBe(normalized(value));
+    if (defaultValue?.kind === "literal" && !NOT_JSON_REGEX.test(value)) expect(defaultValue).toHaveProperty("value");
   });
 });
