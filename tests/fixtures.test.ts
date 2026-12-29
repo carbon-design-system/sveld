@@ -44,8 +44,7 @@ const stripSourceRanges = (value: unknown): unknown => {
   return result;
 };
 
-const getMetadata = (fixture: { filePath: string; source: string }) => {
-  const { filePath, source } = fixture;
+const parseFixture = (filePath: string, source: string) => {
   const { dir } = path.parse(filePath);
   const moduleName = dir
     .split("-")
@@ -58,6 +57,14 @@ const getMetadata = (fixture: { filePath: string; source: string }) => {
   });
 
   return { dir, metadata, parsed_component };
+};
+
+const parsedFixtures = new Map<string, ReturnType<typeof parseFixture>>();
+
+const getMetadata = ({ filePath, source }: { filePath: string; source: string }) => {
+  const parsed = parsedFixtures.get(filePath) ?? parseFixture(filePath, source);
+  parsedFixtures.set(filePath, parsed);
+  return parsed;
 };
 
 // Each fixture owns its expected output as a committed file alongside its
