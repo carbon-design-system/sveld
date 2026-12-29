@@ -165,11 +165,12 @@ export default async function writeTsDefinitions(components: ComponentDocs, opti
   const indexDTs =
     options.preamble + [createExports(options.exports), typeExports].filter((section) => section !== "").join("\n\n");
 
-  const dtsPaths = new Set(
-    document.components.map((component) => resolve(convertSvelteExt(join(options.outDir, component.filePath)))),
-  );
-  const writePromises = document.components.map(async (component) => {
-    const ts_filepath = convertSvelteExt(join(options.outDir, component.filePath));
+  const outputs = document.components.map((component) => ({
+    component,
+    ts_filepath: convertSvelteExt(join(options.outDir, component.filePath)),
+  }));
+  const dtsPaths = new Set(outputs.map(({ ts_filepath }) => resolve(ts_filepath)));
+  const writePromises = outputs.map(async ({ component, ts_filepath }) => {
     const relativeFilePath = normalizeSeparators(convertSvelteExt(component.filePath));
     const ownPath = options.resolvedPathByFilePath?.get(component.filePath);
     const crossFilePath = ownPath ? undefined : options.crossFileResolvedPathByFilePath?.get(component.filePath);
