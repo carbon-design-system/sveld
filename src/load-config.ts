@@ -16,9 +16,9 @@ export interface SveldRuntimeOptions extends PluginSveldOptions {
   reportDiagnostics?: boolean;
   /**
    * Exit code 1 when diagnostics exist. Implies `reportDiagnostics`. Pass
-   * `"errors"` to fail only on `severity: "error"` diagnostics
-   * (`example-compile-error`, `syntax-skipped`), letting warnings
-   * (`prop-unknown-type`, `context-any-type`, `event-no-source`) through.
+   * `"errors"` to fail only on `severity: "error"` diagnostics (broken or
+   * incomplete output), letting warnings (a type that fell back to `any`)
+   * through.
    */
   strict?: boolean | "errors";
   /**
