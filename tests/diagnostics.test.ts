@@ -913,7 +913,7 @@ describe("sveld() format: github", () => {
 });
 
 describe("sveld() reports an ambiguous `export *` in the entry barrel", () => {
-  // `export * from` trips the repo's own `noReExportAll` lint rule, so the
+  // `export * from` trips the repo's own `ExportAllDeclaration` lint rule, so the
   // barrel is written at test time rather than committed as a fixture.
   inEntryFolder({
     "a.js": "export const format = 1;\nexport const onlyA = 1;\n",
