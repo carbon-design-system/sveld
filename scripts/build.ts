@@ -64,10 +64,10 @@ async function emitTypeDeclarations() {
   }
 }
 
-async function buildEntry(entrypoints: string[], target: "node" | "browser") {
+async function buildEntry(entrypoints: string[], target: "node" | "browser", buildId: string) {
   const result = await build({
     // Read by `src/parse-cache.ts`: a rebuild from changed sources invalidates the parse cache.
-    define: { __SVELD_BUILD_ID__: JSON.stringify(computeBuildId(resolve(root, "src"))) },
+    define: { __SVELD_BUILD_ID__: JSON.stringify(buildId) },
     entrypoints,
     outdir: outDir,
     format: "esm",
@@ -102,9 +102,10 @@ async function buildEntry(entrypoints: string[], target: "node" | "browser") {
 }
 
 async function buildProject() {
+  const buildId = computeBuildId(resolve(root, "src"));
   const [node, browser] = await Promise.all([
-    buildEntry(["./src/index.ts", "./src/cli-entry.ts"], "node"),
-    buildEntry(["./src/browser.ts"], "browser"),
+    buildEntry(["./src/index.ts", "./src/cli-entry.ts"], "node", buildId),
+    buildEntry(["./src/browser.ts"], "browser", buildId),
   ]);
 
   if (!node || !browser) return;
