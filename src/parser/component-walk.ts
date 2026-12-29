@@ -117,6 +117,12 @@ function parentIdName(parent: AST.SvelteNode | null): string | undefined {
   return parent && "id" in parent && parent.id && "name" in parent.id ? parent.id.name : undefined;
 }
 
+/** What an identifier callee is called in Svelte, for `import { setContext as set } from "svelte"`. */
+function svelteCalleeName(ctx: ParserContext, name: string | undefined): string | undefined {
+  const binding = name === undefined ? undefined : ctx.valueImportBindingsByLocalName.get(name);
+  return binding?.source === "svelte" ? binding.importedName : name;
+}
+
 function enterCallExpression(
   ctx: ParserContext,
   walk: ComponentWalkResult,
@@ -125,7 +131,8 @@ function enterCallExpression(
 ) {
   const calleeName = callExpr.callee.type === "Identifier" ? callExpr.callee.name : undefined;
 
-  if (calleeName === "createEventDispatcher") {
+  const svelteName = svelteCalleeName(ctx, calleeName);
+  if (svelteName === "createEventDispatcher") {
     const name = parentIdName(parent);
     if (name !== undefined) {
       walk.dispatchers.push({
@@ -142,7 +149,7 @@ function enterCallExpression(
     if (name !== undefined) walk.hostLocalNames.add(name);
   }
 
-  if (calleeName === "setContext") {
+  if (svelteName === "setContext") {
     parseSetContextCall(ctx, callExpr, parent?.type === "ExpressionStatement" ? parent : null);
   }
 
