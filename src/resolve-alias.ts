@@ -125,6 +125,8 @@ function getPatternRegex(pattern: string): RegExp {
  */
 export class PathAliases {
   private readonly configs = new Map<string, PathConfig | null>();
+  /** Each config's `paths`, longest literal prefix first. */
+  private readonly sortedPaths = new WeakMap<PathConfig, Array<[string, PathConfig["paths"][string]]>>();
 
   /**
    * Patterns are tried longest literal prefix first (like `tsc`), not in
@@ -142,9 +144,7 @@ export class PathAliases {
       return { resolved: importPath, unresolved: true, searched: "no tsconfig/jsconfig paths found" };
     }
 
-    const patterns = Object.entries(config.paths).sort(([a], [b]) => patternPrefixLength(b) - patternPrefixLength(a));
-
-    for (const [pattern, { dir, mappings }] of patterns) {
+    for (const [pattern, { dir, mappings }] of this.patternsOf(config)) {
       const match = importPath.match(getPatternRegex(pattern));
       if (!match) continue;
 
@@ -166,6 +166,15 @@ export class PathAliases {
     }
 
     return { resolved: importPath, unresolved: true, searched: `tsconfig paths (${configPath})` };
+  }
+
+  private patternsOf(config: PathConfig) {
+    let patterns = this.sortedPaths.get(config);
+    if (!patterns) {
+      patterns = Object.entries(config.paths).sort(([a], [b]) => patternPrefixLength(b) - patternPrefixLength(a));
+      this.sortedPaths.set(config, patterns);
+    }
+    return patterns;
   }
 
   /** `$lib/utils` -> `/abs/src/lib/utils`; a non-alias comes back unchanged. */
