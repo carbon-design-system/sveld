@@ -478,7 +478,7 @@ Or put the description on the line above the tag:
 
 ### Description and extra tags
 
-Put the slot's description, then any extra tags, then the `@slot` / `@snippet` line last. Tags such as `@example`, `@see`, and `@since` before the slot line are copied to the `.d.ts`, JSON (`tags`), and Markdown. `@deprecated` in that position marks the slot deprecated. A passthrough tag after the `@slot` line (`@since`, `@see`, ...) also attaches to that slot; `@deprecated` and `@internal` there apply to the next `@slot` in the comment, or are reported as `jsdoc-tag-dropped` when there is none.
+Put the slot's description, then any extra tags, then the `@slot` / `@snippet` line last. Tags such as `@example`, `@see`, and `@since` before the slot line are copied to the `.d.ts`, JSON (`tags`), and Markdown. `@deprecated` in that position marks the slot deprecated. A passthrough tag after the `@slot` line (`@since`, `@see`, ...) also attaches to that slot; `@deprecated` and `@internal` there apply to the next `@slot` in the comment, or are reported as [`sveld/jsdoc-tag-dropped`](ci.md#diagnostic-codes) when there is none.
 
 ````svelte
 <script>
