@@ -24,6 +24,7 @@ import { processNodeJSDoc } from "./node-jsdoc";
 import { propJsDocFields, resolvePropTypeAndDocs, withExplicitDefault } from "./prop-shared";
 import {
   addProp,
+  castType,
   inferFunctionValueReturnType,
   inferFunctionValueType,
   literalType,
@@ -294,14 +295,15 @@ export function collectExportDeclarators(
     const keepsLiteralTypes =
       kind === "const" &&
       (init?.type === "ObjectExpression" || init?.type === "ArrayExpression") &&
-      !ctx.typeCasts.constAssertions.has(init);
+      castType(ctx, init) === undefined;
     // A `const` function counts as the value consumers call, like an
     // `export function`, so it isn't a default.
     const constFunction =
       kind === "const" && (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression")
         ? inferFunctionValueType(ctx, init)
         : undefined;
-    const typeSeed = constFunction ?? (keepsLiteralTypes ? literalType(init, "literal") : undefined) ?? initResult.type;
+    const typeSeed =
+      constFunction ?? (keepsLiteralTypes ? literalType(init, "literal", ctx) : undefined) ?? initResult.type;
     queuePendingCrossFileDefault(ctx, initResult, declaratorPropName, location);
 
     declarators.push({

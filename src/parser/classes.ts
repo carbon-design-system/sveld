@@ -11,7 +11,7 @@ import type { ComponentClassMember, ComponentPropParam } from "../model";
 import type { ParserContext } from "./context";
 import { readNodeJSDoc } from "./jsdoc";
 import { processNodeJSDoc } from "./node-jsdoc";
-import { literalType } from "./props";
+import { castType, literalType } from "./props";
 import {
   getTypeAnnotationText,
   getTypeNodeText,
@@ -138,7 +138,8 @@ export function readClassDeclaration(
         type:
           getTypeAnnotationText(ctx, member.typeAnnotation) ??
           jsdoc?.type ??
-          literalType(member.value, "widen") ??
+          (member.value ? castType(ctx, member.value) : undefined) ??
+          literalType(member.value, "widen", ctx) ??
           "any",
         ...modifiers,
         ...(member.readonly ? { readonly: true as const } : {}),

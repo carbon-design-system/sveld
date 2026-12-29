@@ -23,6 +23,7 @@ import { recordDiagnostic } from "./diagnostics";
 import { processNodeJSDoc } from "./node-jsdoc";
 import { parseObjectTypeLiteralMembers } from "./object-type-literal";
 import {
+  castType,
   inferFunctionValueType,
   inferVariableInitializerType,
   jsdocFunctionValueType,
@@ -126,6 +127,8 @@ function describeContextValue(
     );
     return { type: "any" };
   };
+  const cast = value && castType(ctx, value);
+  if (cast) return { type: cast };
   if (isIdentifier(value)) return findContextVariableType(ctx, value.name) ?? untyped();
   if (value?.type === "ArrowFunctionExpression" || value?.type === "FunctionExpression") {
     return { type: inferFunctionValueType(ctx, value), inferred: true };

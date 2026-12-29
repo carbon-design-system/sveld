@@ -104,8 +104,8 @@ const helperDetailTypeSource: DetailTypeSource = {
 // structurally; anything else is `any`.
 function detailType(node: Expression | SpreadElement | undefined): string {
   if (!node) return "null";
-  const { deriveLiteralDetailType, literalDetailToTypeText } = getParserStack();
-  if (node.type === "Literal") return literalDetailToTypeText(node.value);
+  const { deriveLiteralDetailType, literalTypeText } = getParserStack();
+  if (node.type === "Literal") return literalTypeText(node);
   return deriveLiteralDetailType(helperDetailTypeSource, node) ?? "any";
 }
 

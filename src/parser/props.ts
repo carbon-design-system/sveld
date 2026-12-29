@@ -62,17 +62,18 @@ const NEW_EXPRESSION_TYPES = new Map([
 // value is typed as the cast says.
 export function processInitializer(ctx: ParserContext, init: unknown, depth = 0): ProcessedInitializer {
   const result = processInitializerWithoutAssertion(ctx, init, depth);
-  const castType = init && typeof init === "object" ? initializerCastType(ctx, init) : undefined;
-  return castType === undefined ? result : { ...result, type: castType };
+  const type = init && typeof init === "object" ? castType(ctx, init) : undefined;
+  return type === undefined ? result : { ...result, type };
 }
 
 // Only the `(` of a JSDoc cast may sit between its comment and the
 // expression it casts.
 const OPEN_PAREN_BETWEEN_REGEX = /^\s*\(\s*$/;
 
-function initializerCastType(ctx: ParserContext, init: object): string | undefined {
+/** The type a cast gives `init`: `as const`, `as T`, or `/** @type {T} *\/ (init)`. */
+export function castType(ctx: ParserContext, init: object): string | undefined {
   const { constAssertions, typeAssertions } = ctx.typeCasts;
-  if (constAssertions.has(init)) return literalType(init, "const");
+  if (constAssertions.has(init)) return literalType(init, "const", ctx);
 
   const annotation = typeAssertions.get(init);
   if (annotation) {
@@ -117,7 +118,7 @@ function processInitializerWithoutAssertion(ctx: ParserContext, init: unknown, d
   switch (node.type) {
     case "ObjectExpression":
     case "ArrayExpression":
-      return result(defaultSourceText(ctx, node), literalType(node, "widen"));
+      return result(defaultSourceText(ctx, node), literalType(node, "widen", ctx));
     case "BinaryExpression":
       return result(defaultSourceText(ctx, node), inferExpressionType(ctx, node, depth));
     case "ArrowFunctionExpression":
@@ -379,6 +380,10 @@ function unionOfBranchTypes(types: Array<string | undefined>): string | undefine
   return members.size === 1 ? types[0] : [...members].join(" | ");
 }
 
+function memberLiteralType(node: object, mode: LiteralTypeMode, ctx: ParserContext | undefined): string | undefined {
+  return (ctx && castType(ctx, node)) ?? literalType(node, mode, ctx);
+}
+
 /**
  * How {@link literalType} types members, as TypeScript would:
  * - `"widen"`: `let x = ...`, so `{ sm: false }` is `{ sm: boolean }` and
@@ -389,7 +394,7 @@ function unionOfBranchTypes(types: Array<string | undefined>): string | undefine
  */
 export type LiteralTypeMode = "widen" | "literal" | "const";
 
-export function literalType(node: unknown, mode: LiteralTypeMode): string | undefined {
+export function literalType(node: unknown, mode: LiteralTypeMode, ctx?: ParserContext): string | undefined {
   const expr = asExpression(node);
   const widen = mode === "widen";
 
@@ -413,7 +418,7 @@ export function literalType(node: unknown, mode: LiteralTypeMode): string | unde
     case "ArrayExpression": {
       const elements: string[] = [];
       for (const element of expr.elements) {
-        const type = element === null ? undefined : literalType(element, mode);
+        const type = element === null ? undefined : memberLiteralType(element, mode, ctx);
         if (type === undefined) return undefined;
         elements.push(type);
       }
@@ -439,7 +444,7 @@ export function literalType(node: unknown, mode: LiteralTypeMode): string | unde
         }
         const { key } = property;
         const keyText = key.type === "Identifier" ? key.name : key.type === "Literal" ? key.raw : undefined;
-        const type = literalType(property.value, mode);
+        const type = memberLiteralType(property.value, mode, ctx);
         if (keyText === undefined || type === undefined) return undefined;
         members.delete(keyText);
         members.set(keyText, type);
@@ -496,7 +501,7 @@ export function inferVariableInitializerType(ctx: ParserContext, name: string, e
   }
 
   if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") {
-    return initializerCastType(ctx, init) ?? localFunctionType(ctx, name, init, exactArity);
+    return castType(ctx, init) ?? localFunctionType(ctx, name, init, exactArity);
   }
 
   if (init.type === "CallExpression") {
