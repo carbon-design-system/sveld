@@ -37,6 +37,13 @@ function globToRegExpSource(pattern: string): string {
   return source;
 }
 
+const regexByPattern = new Map<string, RegExp>();
+
 export function matchesGlob(pattern: string, value: string): boolean {
-  return new RegExp(`^${globToRegExpSource(pattern)}$`).test(value);
+  let regex = regexByPattern.get(pattern);
+  if (!regex) {
+    regex = new RegExp(`^${globToRegExpSource(pattern)}$`);
+    regexByPattern.set(pattern, regex);
+  }
+  return regex.test(value);
 }
