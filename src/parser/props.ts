@@ -151,8 +151,11 @@ function processInitializerWithoutAssertion(ctx: ParserContext, init: unknown, d
         if (resolvedInit) {
           const inner = processInitializer(ctx, unwrapStateInitializer(resolvedInit), depth + 1);
           const resolvedJSDoc = resolveLocalVarJSDoc(ctx, name);
+          const declared = ctx.explicitVariableTypesByName.get(name);
+          if (declared) trackAdditionalTypeDependencyNode(ctx, declared.node);
           return {
             ...inner,
+            type: declared?.type ?? inner.type,
             resolvedType: resolvedJSDoc?.type ?? inner.resolvedType,
             resolvedDescription: resolvedJSDoc?.description ?? inner.resolvedDescription,
             resolvedParams: resolvedJSDoc?.params ?? inner.resolvedParams,
