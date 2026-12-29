@@ -230,7 +230,7 @@ function parseContextObjectProperties(
       type: described.type,
       description: described.description || jsdoc?.description || undefined,
       optional: false,
-      ...(described.internal ? { internal: true } : {}),
+      ...(described.internal || jsdoc?.internal ? { internal: true } : {}),
     });
   }
 
