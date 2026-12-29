@@ -933,14 +933,7 @@ export function formatCheckReport(result: CheckResult): string {
     `Suggested semver bump: ${result.bump}.`,
   ];
 
-  const byComponent = new Map<string, ApiChange[]>();
-  for (const change of result.changes) {
-    const group = byComponent.get(change.component) ?? [];
-    group.push(change);
-    byComponent.set(change.component, group);
-  }
-
-  for (const [component, changes] of byComponent) {
+  for (const [component, changes] of Map.groupBy(result.changes, (change) => change.component)) {
     lines.push("", `  ${component}`);
     for (const change of changes) {
       const label = change.kind === "schema" ? "schema" : BUMP_LABELS[change.bump];
