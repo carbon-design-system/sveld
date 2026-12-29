@@ -776,10 +776,10 @@ function genModuleExports(def: Pick<ComponentDocApi, "moduleExports">) {
     .filter((prop) => prop.kind !== "re-export")
     .map((exported) => {
       if (exported.kind === "class") return genModuleClassExport(exported, declaredClasses);
-      // A quoted export name isn't an identifier, so
+      // A quoted or reserved export name can't be declared, so
       // `export { a as "some-name" }` declares under a private identifier, then
       // exports it by the string name.
-      const quoted = !IDENTIFIER_REGEX.test(exported.name);
+      const quoted = !IDENTIFIER_REGEX.test(exported.name) || RESERVED_WORDS.has(exported.name);
       const prop = quoted ? { ...exported, name: privateExportName(exported.name) } : exported;
       let type_def: string;
 
@@ -817,6 +817,15 @@ function genModuleExports(def: Pick<ComponentDocApi, "moduleExports">) {
     .join("\n");
   return [reExports, declarations].filter(Boolean).join("\n\n");
 }
+
+// Names `export { local as delete }` may use but a declaration can't.
+const RESERVED_WORDS = new Set(
+  (
+    "await break case catch class const continue debugger default delete do else enum export extends false finally for " +
+    "function if implements import in instanceof interface let new null package private protected public return static " +
+    "super switch this throw true try typeof var void while with yield"
+  ).split(" "),
+);
 
 function privateExportName(name: string): string {
   return `__export_${name.replace(NON_IDENTIFIER_CHAR_REGEX, "_")}`;
