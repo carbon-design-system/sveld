@@ -789,7 +789,7 @@ function inEntryFolder(files: Record<string, string>) {
     warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     stderrSpy = jest.spyOn(process.stderr, "write").mockImplementation(() => true);
     jest.spyOn(console, "log").mockImplementation(() => {});
-    absoluteDir = mkdtempSync(join(process.cwd(), "sveld-diagnostics-"));
+    absoluteDir = mkdtempSync(join(process.cwd(), ".tmp-sveld-diagnostics-"));
     relativeDir = basename(absoluteDir);
     for (const [name, text] of Object.entries(files)) writeFileSync(join(absoluteDir, name), text);
   });
