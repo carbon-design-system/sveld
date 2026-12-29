@@ -30,7 +30,10 @@
     "definitions",
     "JSDocs",
     "vite",
-    "vite-plugin"
+    "vite-plugin",
+    "rollup-plugin",
+    "svelte5",
+    "runes"
   ],
   "scripts": {
     "test": "bun test --parallel",
