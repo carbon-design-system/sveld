@@ -63,7 +63,7 @@ Options:
   --report-diagnostics  Print unresolved-type diagnostics to stderr
   --strict[=errors]     Exit with code 1 when diagnostics exist (implies --report-diagnostics); --strict=errors only fails on error-severity diagnostics
   --types-format=<format>  ".d.ts" output format: "class" (default) or "component" (Svelte 5 Component<...>)
-  --types-index-types    Sets typesOptions.indexTypes; also re-exports generated types from index.d.ts (pass --types-index-types=false to disable)
+  --types-index-types   Sets typesOptions.indexTypes; also re-exports generated types from index.d.ts (pass --types-index-types=false to disable)
   --check[=<path>]      Diff the parsed API against a committed snapshot; exit 1 on a breaking change (default path: COMPONENT_API.json)
   --check-level=<major|minor|patch>  Minimum bump --check fails the run on (default: major)
   --format=<text|json|github>  Output format for the --check report and the diagnostics summary (default: text); github also prints each diagnostic as a GitHub Actions annotation
@@ -85,8 +85,7 @@ For agents and scripts:
   --report-diagnostics and --strict print { kind: "diagnostics",
   schemaVersion, diagnostics } on stderr. An exit 2 prints
   { schemaVersion, ok: false, error: { kind, message } } on stdout, where
-  kind is usage, config, entry, unresolved-module or failure.
-`;
+  kind is usage, config, entry, unresolved-module or failure.`;
 
 type CliFlagResult =
   | { kind: "option"; option: Partial<SveldRuntimeOptions> }
