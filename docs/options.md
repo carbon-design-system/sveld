@@ -43,7 +43,7 @@ With no options, sveld generates TypeScript definitions only, for the entry name
 | `config`             | `boolean \| string`                   | `false` (plugin), `true` (`sveld()`) | `--config`                  | Load `sveld.config.*` (`true`) or not (`false`); the plugin and CLI also take a path. See [Config file](#config-file).                                      |
 | `watch`              | `boolean`                             | `false`                              |                             | Plugin only: regenerate during `vite dev`. See [Vite plugin](#vite-plugin).                                                                                 |
 
-The CLI also takes `--config <path>`, `-h`/`--help`, and `-v`/`--version`.
+The CLI also takes `-h`/`--help` and `-v`/`--version`.
 
 ## `typesOptions`
 
