@@ -6,7 +6,8 @@ const ROOT = path.join(import.meta.dir, "..");
 const OPTIONS: ts.CompilerOptions = {
   strict: true,
   noEmit: true,
-  skipLibCheck: true,
+  // `skipLibCheck` would also skip the `.d.ts` files under test.
+  skipDefaultLibCheck: true,
   target: ts.ScriptTarget.ESNext,
   module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,

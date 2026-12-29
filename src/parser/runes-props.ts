@@ -379,7 +379,8 @@ export function collectScriptTypeInfo(ctx: ParserContext, parsed: AST.Root) {
   const body = parsed.instance?.content.body ?? [];
 
   for (const statement of body) {
-    collectScriptTypeDeclaration(ctx, statement, false);
+    const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : undefined;
+    collectScriptTypeDeclaration(ctx, declaration ?? statement, false);
 
     // An exported variable's annotation is read with the
     // export (`collectExportDeclarators`).

@@ -1,4 +1,12 @@
-import type { BaseFunction, EntityName, TSDeclareMethod, TSEnumDeclaration, TSNode, TypeNode } from "svelte-ast";
+import {
+  type BaseFunction,
+  type EntityName,
+  parseModule,
+  type TSDeclareMethod,
+  type TSEnumDeclaration,
+  type TSNode,
+  type TypeNode,
+} from "svelte-ast";
 import { SKIP, walk } from "svelte-ast/walk";
 import type {
   LocalTypeDeclaration,
@@ -73,7 +81,9 @@ export function collectReferencedTypeDependencies(
           for (const { expression } of node.extends ?? []) collectReference(expression, undefined);
           return;
         case "TSTypeQuery":
-          if (node.exprName.type !== "TSImportType") collectReference(node.exprName, undefined);
+          if (node.exprName.type === "TSImportType") return;
+          ctx.typeQueryNames.add(getTypeDependencyName(node.exprName));
+          collectReference(node.exprName, undefined);
           return;
         case "TSTypeReference":
           collectReference(node.typeName, node.typeArguments?.params);
@@ -169,6 +179,20 @@ function collectTypeReferenceDependencies(
 // `buildTypeScriptMetadata` pulls their dependencies into the `.d.ts`.
 export function trackAdditionalTypeDependencyNode(ctx: ParserContext, typeNode: TSNode | undefined) {
   if (typeNode) ctx.additionalTypeDependencyNodes.push(typeNode);
+}
+
+// A JSDoc type is only text, so it's parsed to find the names it uses.
+export function trackTypeText(ctx: ParserContext, type: string | undefined) {
+  if (!type) return;
+  const isInScope = ([name]: RegExpExecArray) =>
+    !ctx.typedefs.has(name) &&
+    (ctx.localTypeDeclarationsByName.has(name) ||
+      ctx.typeImportBindingsByLocalName.has(name) ||
+      ctx.valueImportBindingsByLocalName.has(name));
+  if (!type.matchAll(IDENTIFIER_REGEX).some(isInScope)) return;
+
+  const [statement] = parseModule(`type T = ${type};`, { typescript: true }).body;
+  if (statement?.type === "TSTypeAliasDeclaration") trackAdditionalTypeDependencyNode(ctx, statement.typeAnnotation);
 }
 
 // Many bundlers reject `const enum` under `isolatedModules`, so one
@@ -345,15 +369,15 @@ export function buildPendingCrossFileCandidates(ctx: ParserContext): PendingCros
   };
 }
 
-// Type names in the `generics` attribute exist only as raw text, not
+// Type names in the component's generics exist only as raw text, not
 // in any AST `collectReferencedTypeDependencies` walks, so they're
 // matched here.
-function collectGenericsAttributeTypeDependencies(
+function collectGenericsTypeDependencies(
   ctx: ParserContext,
   referencedImportedTypes: Set<string>,
   referencedLocalTypes: Set<string>,
 ) {
-  const value = ctx.scriptGenericsAttribute?.value;
+  const value = ctx.generics?.[1];
   if (!value) return;
 
   for (const [name] of value.matchAll(IDENTIFIER_REGEX)) {
@@ -370,14 +394,40 @@ function collectGenericsAttributeTypeDependencies(
   }
 }
 
-export function buildTypeScriptMetadata(ctx: ParserContext): ParsedComponentTypeScriptMetadata | undefined {
+// `typeof SIZES` needs `SIZES` declared, unless it's imported or a
+// module export, which already is.
+function buildTypeQueryDeclarations(
+  ctx: ParserContext,
+  localValueType: (name: string) => string | undefined,
+  referencedImportedTypes: Set<string>,
+  referencedLocalTypes: Set<string>,
+): string[] {
+  const declarations: string[] = [];
+  // A declared type can itself use `typeof`, which adds to the set.
+  for (const name of ctx.typeQueryNames) {
+    if (referencedImportedTypes.has(name) || referencedLocalTypes.has(name) || ctx.moduleExports.has(name)) continue;
+    const firstNewNode = ctx.additionalTypeDependencyNodes.length;
+    const type = localValueType(name);
+    if (type === undefined) continue;
+    for (const node of ctx.additionalTypeDependencyNodes.slice(firstNewNode)) {
+      collectReferencedTypeDependencies(ctx, node, referencedImportedTypes, referencedLocalTypes);
+    }
+    declarations.push(`declare const ${name}: ${type};`);
+  }
+  return declarations;
+}
+
+export function buildTypeScriptMetadata(
+  ctx: ParserContext,
+  localValueType: (name: string) => string | undefined,
+): ParsedComponentTypeScriptMetadata | undefined {
   const referencedImportedTypes = new Set<string>();
   const referencedLocalTypes = new Set<string>();
   for (const typeNode of ctx.additionalTypeDependencyNodes) {
     collectReferencedTypeDependencies(ctx, typeNode, referencedImportedTypes, referencedLocalTypes);
   }
   for (const name of ctx.additionalImportedTypes.keys()) referencedImportedTypes.add(name);
-  collectGenericsAttributeTypeDependencies(ctx, referencedImportedTypes, referencedLocalTypes);
+  collectGenericsTypeDependencies(ctx, referencedImportedTypes, referencedLocalTypes);
 
   // A type the module script exports is part of the component's module API,
   // so it's emitted (exported) whether or not a prop references it.
@@ -397,10 +447,18 @@ export function buildTypeScriptMetadata(ctx: ParserContext): ParsedComponentType
     for (const name of typedDeclaration.referencedLocalTypes) referencedLocalTypes.add(name);
   }
 
+  const typeQueryDeclarations = buildTypeQueryDeclarations(
+    ctx,
+    localValueType,
+    referencedImportedTypes,
+    referencedLocalTypes,
+  );
+
   if (
     !canonicalType &&
     referencedImportedTypes.size === 0 &&
     referencedLocalTypes.size === 0 &&
+    typeQueryDeclarations.length === 0 &&
     moduleTypeDeclarations.length === 0
   ) {
     return undefined;
@@ -415,7 +473,7 @@ export function buildTypeScriptMetadata(ctx: ParserContext): ParsedComponentType
   return {
     ...(canonicalType ? { canonicalPropsType: canonicalType } : {}),
     canonicalPropNames: typedDeclaration && canonicalType ? Array.from(typedDeclaration.props.keys()).sort() : [],
-    localTypeDeclarations,
+    localTypeDeclarations: [...typeQueryDeclarations, ...localTypeDeclarations],
     ...(moduleTypeDeclarations.length > 0 ? { moduleTypeDeclarations } : {}),
     typeImportStatements: buildTypeImportStatements(ctx, referencedImportedTypes),
   };
