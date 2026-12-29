@@ -30,7 +30,12 @@
   {/snippet}
   <HeaderUtilities>
     <HeaderGlobalAction icon={ThemeIcon} iconDescription="Toggle theme" onclick={toggleTheme} />
-    <HeaderActionLink icon={LogoGithub20} href="https://github.com/carbon-design-system/sveld" target="_blank" />
+    <HeaderActionLink
+      icon={LogoGithub20}
+      aria-label="sveld on GitHub"
+      href="https://github.com/carbon-design-system/sveld"
+      target="_blank"
+    />
   </HeaderUtilities>
 </Header>
 
