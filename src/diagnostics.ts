@@ -325,21 +325,15 @@ export function formatDiagnosticsSummary(diagnostics: SveldDiagnostic[]): string
   const severities = `${plural(errors, "error")}, ${plural(active.length - errors, "warning")}`;
   lines.push(`sveld: ${plural(active.length, "diagnostic")} (${severities})${ignoredSuffix}.`);
 
+  const byKind = Map.groupBy(active, (diagnostic) => diagnostic.kind);
   for (const kind of KIND_ORDER) {
-    const forKind = active.filter((diagnostic) => diagnostic.kind === kind);
-    if (forKind.length === 0) continue;
+    const forKind = byKind.get(kind);
+    if (!forKind) continue;
 
     lines.push("");
     lines.push(`${DIAGNOSTIC_KINDS[kind].label} (${forKind.length}):`);
 
-    const byComponent = new Map<string, SveldDiagnostic[]>();
-    for (const diagnostic of forKind) {
-      const group = byComponent.get(diagnostic.component) ?? [];
-      group.push(diagnostic);
-      byComponent.set(diagnostic.component, group);
-    }
-
-    for (const [component, group] of byComponent) {
+    for (const [component, group] of Map.groupBy(forKind, (diagnostic) => diagnostic.component)) {
       lines.push(`  ${component}`);
       for (const diagnostic of group) {
         const location = diagnostic.source
