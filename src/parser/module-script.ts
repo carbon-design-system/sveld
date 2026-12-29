@@ -19,7 +19,7 @@ import {
   resolveExportSpecifier,
 } from "./exports";
 import { processNodeJSDoc } from "./node-jsdoc";
-import { literalType } from "./props";
+import { castType, literalType } from "./props";
 import { sourceRangeFromNode } from "./source-position";
 import { readFunctionDeclarationParts, trackAdditionalTypeDependencyNode } from "./type-resolution";
 import { collectReExportableImports } from "./value-imports";
@@ -193,7 +193,7 @@ function addModuleSnippetExport(
     // TypeScript would.
     const pattern = snippet.parameters[index];
     if (param.type || pattern?.type !== "AssignmentPattern") return param;
-    return { ...param, type: literalType(pattern.right, "widen") };
+    return { ...param, type: castType(ctx, pattern.right) ?? literalType(pattern.right, "widen", ctx) };
   });
   const list = params.map((param) => `${param.name}${param.optional ? "?" : ""}: ${param.type ?? "any"}`).join(", ");
   if (snippet.typeParams) trackSnippetTypeParameters(ctx, snippet.typeParams);

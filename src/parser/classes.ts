@@ -51,9 +51,13 @@ function stripAngleBrackets(typeParameters: string | undefined): string | undefi
   return typeParameters?.slice(1, -1).trim() || undefined;
 }
 
-function defaultValueType(rawParam: MethodDefinition["value"]["params"][number] | undefined): string | undefined {
+function defaultValueType(
+  ctx: ParserContext,
+  rawParam: MethodDefinition["value"]["params"][number] | undefined,
+): string | undefined {
   const param = rawParam?.type === "TSParameterProperty" ? rawParam.parameter : rawParam;
-  return param?.type === "AssignmentPattern" ? literalType(param.right, "widen") : undefined;
+  if (param?.type !== "AssignmentPattern") return undefined;
+  return castType(ctx, param.right) ?? literalType(param.right, "widen", ctx);
 }
 
 // Each part comes from its TypeScript annotation, else its JSDoc tag,
@@ -69,7 +73,7 @@ function readMethodSignature(
     const doc = jsdocParams.get(name);
     return {
       name: rest ? `...${name}` : name,
-      type: type ?? (doc?.type || (defaultValueType(fn.params[index]) ?? (rest ? "any[]" : "any"))),
+      type: type ?? (doc?.type || (defaultValueType(ctx, fn.params[index]) ?? (rest ? "any[]" : "any"))),
       ...(doc?.description ? { description: doc.description } : {}),
       ...(!rest && (optional || doc?.optional) ? { optional: true } : {}),
     };
