@@ -51,11 +51,6 @@ ignorePatterns = ["tests/e2e/cli-crash/**"]
 "unicorn/prefer-node-protocol" = "error"
 "unicorn/prefer-number-properties" = "error"
 
-# The published bin shim is CommonJS.
-[[lint.overrides]]
-files = ["cli.js"]
-rules = { "no-restricted-syntax" = "off" }
-
 # Scripts run their steps one at a time, so each build's output and
 # errors stay readable. The e2e runner links and installs one project at
 # a time, through one shared bun link registry.
