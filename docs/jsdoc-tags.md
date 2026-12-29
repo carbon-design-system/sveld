@@ -1057,7 +1057,7 @@ For a context, tag the JSDoc on the `setContext` call or on the value variable:
 </script>
 ```
 
-A property inside a `setContext` object literal can be hidden by tagging the variable it refers to:
+A property inside a `setContext` object literal can be hidden by tagging the property itself or the variable it refers to:
 
 ```svelte
 <script>
