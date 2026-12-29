@@ -37,8 +37,8 @@ import type { ParsedComponent, SourceRange } from "./model";
  *   `const`-bound string, `Symbol()`, or an imported `export const`
  *   string; the context is skipped.
  * - `context-value-unresolved`: a `setContext` value isn't an object
- *   literal or a variable (e.g. `writable(0)`), so sveld can't describe
- *   its shape; the context is skipped.
+ *   literal, a variable, or a `svelte/store` store (e.g. `new Map()`), so
+ *   sveld can't describe its shape; the context is skipped.
  * - `spread-unresolved`: a `{...spread}` in a context or slot-props object
  *   literal couldn't be resolved; widened to `Record<string, any>`.
  * - `export-unresolved`: a named export specifier couldn't be resolved to

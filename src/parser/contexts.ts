@@ -374,8 +374,8 @@ function resolveContextKey(
   return { kind: "unresolved" };
 }
 
-// A value other than an object literal or a variable (`writable(0)`,
-// `new Map()`) has no shape, so it can't be described.
+// A value other than an object literal, a variable, or a store
+// (`new Map()`) has no shape, so it can't be described.
 function recordContextValueUnresolved(
   ctx: ParserContext,
   key: string,
