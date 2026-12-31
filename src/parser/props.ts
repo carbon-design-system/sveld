@@ -90,7 +90,9 @@ function jsdocCastType(ctx: ParserContext, init: object): string | undefined {
   const cast = ctx.parsed?.comments.findLast((comment) => comment.end <= start);
   if (cast?.type !== "Block" || !cast.value.startsWith("*")) return undefined;
   if (!OPEN_PAREN_BETWEEN_REGEX.test(sourceAtPos(ctx, cast.end, start) ?? "")) return undefined;
-  return extractJsDocType(cast.value);
+  const type = extractJsDocType(cast.value);
+  // `@type {const}` is JSDoc's `as const`, not a type to write out.
+  return type === "const" ? literalType(init, "const", ctx) : type;
 }
 
 // Only the `type` is checked, so a `switch` on the result still needs a
