@@ -62,8 +62,8 @@
     "knip": "^6.57.0",
     "ostia": "^0.8.1",
     "svelte": "^5.63.0",
-    "svelte-ast": "^0.20.0",
-    "svelte-lint": "^0.10.0",
+    "svelte-ast": "^0.21.0",
+    "svelte-lint": "^0.13.0",
     "typescript": "^7.1.2"
   }
 }
