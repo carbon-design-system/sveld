@@ -1,0 +1,92 @@
+{
+  "syntaxMode": "legacy",
+  "scriptLanguage": "js",
+  "props": [
+    {
+      "name": "kind",
+      "kind": "let",
+      "type": "\"primary\"",
+      "typeSource": "default",
+      "value": "\"primary\"",
+      "defaultValue": {
+        "raw": "\"primary\"",
+        "kind": "literal",
+        "value": "primary"
+      },
+      "isFunction": false,
+      "isFunctionDeclaration": false,
+      "isRequired": false,
+      "constant": false,
+      "reactive": false
+    },
+    {
+      "name": "sizes",
+      "kind": "let",
+      "type": "{ readonly sm: 1 }",
+      "typeSource": "default",
+      "value": "{ sm: 1 }",
+      "defaultValue": {
+        "raw": "{ sm: 1 }",
+        "kind": "object",
+        "value": {
+          "sm": 1
+        }
+      },
+      "isFunction": false,
+      "isFunctionDeclaration": false,
+      "isRequired": false,
+      "constant": false,
+      "reactive": false
+    },
+    {
+      "name": "translationIds",
+      "kind": "const",
+      "type": "{ readonly close: \"close\" }",
+      "typeSource": "default",
+      "value": "{ close: \"close\" }",
+      "defaultValue": {
+        "raw": "{ close: \"close\" }",
+        "kind": "object",
+        "value": {
+          "close": "close"
+        }
+      },
+      "isFunction": false,
+      "isFunctionDeclaration": false,
+      "isRequired": false,
+      "constant": true,
+      "reactive": false
+    }
+  ],
+  "moduleExports": [],
+  "slots": [
+    {
+      "name": null,
+      "default": true,
+      "slot_props": "{ modes: { readonly light: \"light\" } }"
+    }
+  ],
+  "events": [
+    {
+      "type": "dispatched",
+      "name": "select",
+      "detail": "{ readonly id: 1 }"
+    }
+  ],
+  "typedefs": [],
+  "generics": null,
+  "contexts": [
+    {
+      "key": "theme",
+      "typeName": "ThemeContext",
+      "properties": [
+        {
+          "name": "modes",
+          "type": "{ readonly light: \"light\" }",
+          "optional": false
+        }
+      ]
+    }
+  ],
+  "diagnostics": []
+}
